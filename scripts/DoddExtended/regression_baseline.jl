@@ -1,6 +1,7 @@
 # Compact deterministic DoddExtended numerical baseline.
 # Run from repository root: julia --project scripts/DoddExtended/regression_baseline.jl
 # Set TB_BASELINE_WRITE=1 to refresh test/reference/doddextended_baseline.csv.
+# Changed existing values also require TB_BASELINE_ALLOW_UPDATE=1.
 
 using TBKiribatiJulia
 using CSV, DataFrames, Statistics
@@ -65,6 +66,22 @@ rows = NamedTuple[]
 for (set_name, theta) in parameter_sets
     params = TB.make_parameters(model, TB.model_draw(problem, theta))
     initial = TB.initial_state(model, params, setup.demography; year=1970)
+    layout = TB.state_layout(model)
+    stride = TB.nstates(layout)
+    initial_population = TB.get_population(setup.demography, 1970)
+    initial_population_error = maximum(abs(
+        sum(@view initial[(a-1)*stride+1:(a-1)*stride+layout.nepi]) -
+            initial_population[a]
+    ) for a in 1:layout.nages)
+    context = TB.SimulationContext(
+        model, params, nothing, TB.TBWorkspace(layout.nages))
+    derivative = similar(initial)
+    TB.tb_rhs!(derivative, initial, context, 1970.0)
+    conservation_error = maximum(abs(
+        sum(@view derivative[(a-1)*stride+1:(a-1)*stride+layout.nepi]) +
+            derivative[(a-1)*stride+TB.DE.CumUntreatedTBDeaths] +
+            derivative[(a-1)*stride+TB.DE.CumTreatmentTBDeaths]
+    ) for a in 1:layout.nages)
     output = TB.predict(problem, theta; variables, years)
     ll = (
         notifications=TB.notification_loglikelihood(
@@ -72,6 +89,11 @@ for (set_name, theta) in parameter_sets
         recurrence=TB.recurrence_loglikelihood(recurrence, output),
         site=TB.site_loglikelihood(site, output),
         treatment_deaths=TB.treatment_death_loglikelihood(treatment_deaths, theta))
+    treatment_cfr_sensitivity = (
+        low=TB.treatment_death_loglikelihood(
+            treatment_deaths, merge(theta, (treatment_cfr=0.04,))),
+        high=TB.treatment_death_loglikelihood(
+            treatment_deaths, merge(theta, (treatment_cfr=0.08,))))
     total_ll = sum(values(ll))
     lp = TB.calibration_logprior(problem, theta)
     for y in milestones
@@ -87,17 +109,32 @@ for (set_name, theta) in parameter_sets
         for (metric, value) in annual_values
             push!(rows, (set=set_name, kind="annual", key=string(y, ".", metric), value=value))
         end
+        for (group, label) in enumerate(setup.age_labels)
+            push!(rows, (set=set_name, kind="age_population",
+                key=string(y, ".", label),
+                value=output.population[group, j]))
+        end
         if y == 2023
             for (group, label) in enumerate(setup.age_labels)
                 push!(rows, (set=set_name, kind="age_notification",
                     key=label, value=output.notifications[group, j]))
+                for metric in (:incidence, :mortality)
+                    push!(rows, (set=set_name, kind="age_epidemiology",
+                        key=string(label, ".", metric),
+                        value=getproperty(output, metric)[group, j]))
+                end
             end
         end
     end
-    summary = (initial_population=sum(initial[1:TB.DE.R:end]),
+    summary = (initial_susceptible=sum(initial[1:stride:end]),
+        initial_total_population=sum(initial_population),
         initial_state_l1=sum(abs, initial),
+        initial_population_max_abs_error=initial_population_error,
+        population_balance_max_abs_residual=conservation_error,
         ll_notifications=ll.notifications, ll_recurrence=ll.recurrence,
         ll_site=ll.site, ll_treatment_deaths=ll.treatment_deaths,
+        ll_treatment_deaths_cfr_004=treatment_cfr_sensitivity.low,
+        ll_treatment_deaths_cfr_008=treatment_cfr_sensitivity.high,
         ll_joint=total_ll, logprior=lp, logposterior=total_ll+lp,
         parameter_beta=theta.beta, parameter_Lambda0=theta.Lambda0,
         parameter_nu=theta.nu, parameter_omega=theta.omega,
@@ -126,6 +163,15 @@ for (set_name, theta) in parameter_sets
                 key=string(scenario, ".2050.", metric),
                 value=Float64(getproperty(result, metric))))
         end
+        scenario_output = getproperty(projection, scenario).outputs
+        for year in (2025, 2030, 2040, 2050)
+            yi = findfirst(==(year), scenario_output.years)
+            for (band, ages) in enumerate((1:5, 6:15, 16:65, 66:96))
+                push!(rows, (set=set_name, kind="projection_age_population",
+                    key=string(scenario, ".", year, ".band", band),
+                    value=sum(@view scenario_output.population[ages, yi])))
+            end
+        end
     end
     for effect in (:population_growth, :demographic_composition, :combined_demography),
         metric in (:population, :incidence, :mortality_rate)
@@ -144,6 +190,25 @@ reference_path = joinpath(@__DIR__, "..", "..", "test", "reference",
     "doddextended_baseline.csv")
 actual = DataFrame(rows)
 if get(ENV, "TB_BASELINE_WRITE", "0") == "1"
+    if isfile(reference_path)
+        old = CSV.read(reference_path, DataFrame)
+        mismatches = String[]
+        for row in eachrow(old)
+            idx = findfirst((actual.set .== row.set) .&
+                (actual.kind .== row.kind) .& (actual.key .== row.key))
+            if isnothing(idx) || actual.value[idx] != row.value
+                push!(mismatches, string(row.set, "/", row.kind, "/", row.key))
+            end
+        end
+        if !isempty(mismatches) &&
+            get(ENV, "TB_BASELINE_ALLOW_UPDATE", "0") != "1"
+            error("Existing reference values changed ($(length(mismatches))); " *
+                "review differences and set TB_BASELINE_ALLOW_UPDATE=1 only " *
+                "for a documented intentional update")
+        elseif !isempty(mismatches)
+            @warn "Updating established baseline values by explicit request" mismatches
+        end
+    end
     mkpath(dirname(reference_path))
     CSV.write(reference_path, actual)
     println("Wrote ", reference_path)
@@ -154,7 +219,9 @@ else
     actual[:, [:set, :kind, :key]] == reference[:, [:set, :kind, :key]] ||
         error("Baseline rows differ; inspect before refreshing reference")
     tolerances = (annual=1e-7, age_notification=1e-7,
-        summary=1e-8, projection=1e-5, contrast=1e-5)
+        age_epidemiology=1e-7, age_population=1e-5,
+        summary=1e-8, projection=1e-5,
+        projection_age_population=1e-5, contrast=1e-5)
     failures = filter(eachrow(actual)) do row
         expected = only(reference.value[(reference.set .== row.set) .&
             (reference.kind .== row.kind) .& (reference.key .== row.key)])
