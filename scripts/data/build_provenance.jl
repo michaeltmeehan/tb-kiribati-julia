@@ -13,8 +13,7 @@ let
     locations = (
         ("raw", "data/raw"),
         ("processed", "data/processed"),
-        ("processing_code", "src/data"),
-        ("processing_code", "src/mixing"),
+        ("processing_code", "src"),
         ("pipeline", "scripts/data"),
     )
 
