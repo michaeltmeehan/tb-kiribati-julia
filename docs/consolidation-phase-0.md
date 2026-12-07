@@ -40,13 +40,13 @@ included there:
 | --- | --- | --- |
 | `test/test_dodd_extended.jl` | 199 pass, 3 fail, 1 error: old state size, detection and nested-parameter expectations. | Obsolete duplicate; current broader `test/models/dodd_extended.jl` is registered. |
 | `test/test_dodd_extended_equivalence.jl` | 2 errors; accesses nonexistent `extended.reference` and old nested parameters. | Obsolete Dodd-vs-Extended transitional comparison. |
-| `test/inference/dodd_extended_calibration.jl` | Still running after more than 40 minutes and over 7,300 CPU seconds; no summary reached. | Retain as an expensive real-data integration test; it checks four likelihood parts including treatment deaths. Consider a scheduled slow-test tier. |
+| `test/inference/dodd_extended_calibration.jl` | Passed, 35/35 in 21m17s (direct standalone run; 1285s wall). | Retain as an expensive real-data integration test; it checks four likelihood parts including treatment deaths. Consider a scheduled slow-test tier. |
 | `test/data/surveillance_paths.jl` | Passed. | Retain/migrate to canonical data-interface tests; `legacy_*` assumptions must move with the approved data migration. |
 | `test/demography/growth_only.jl` | Passed. | Retain/migrate to registered demographic projection tests. |
 | `test/scripts/observation_models.jl` | Passed, 8/8. | Migrate to likelihood configuration coverage; currently duplicates package defaults. |
 | `test/test_contacts.jl` | Error: calls absent `load_solomon_islands_contact_source`. | Migrate useful source/reference assertions to the current contact pipeline, then remove obsolete API test. |
-| `test/test_demography.jl` | Not reached; standalone calibration remained active. | Obsolete legacy API; retain unique scientific checks in current demography tests. |
-| `test/test_model.jl` | Not reached; standalone calibration remained active. | Obsolete classic Dodd API test. |
+| `test/test_demography.jl` | Error before tests: `DemographicSchedule` is not defined in `Main`. | Obsolete legacy API; retain unique scientific checks in current demography tests. |
+| `test/test_model.jl` | Error before tests on missing classic Dodd API. | Obsolete classic Dodd API test. |
 
 The formal test groups registered today still include Ragonnet, generic model
 interfaces, ensemble/prepared simulation, generic calibration optimisers, and
@@ -296,6 +296,11 @@ when documentation is refreshed.
 - Burn-in statements in README and old Dodd documentation are stale for the
   current DoddExtended cohort-based initializer and conflict with the approved
   decision. See initialisation clarification above.
+- Standalone omitted-test outcomes are in the untracked local
+  `phase1-omitted-tests.log`; the three applicable fast files passed (surveillance
+  paths 14/14, growth-only demography 13/13, observation defaults 8/8). Three
+  stale tests errored before useful completion, and the duplicate DoddExtended
+  unit file had 199 passes with 3 failures and 1 error due to stale expectations.
 
 ## Proposed target architecture
 
