@@ -113,6 +113,7 @@ function draw(beta; extended=false)
         Base.structdiff(base, old_fields),
         TB.extended_fixed_parameters(),
         (
+            r_SP=2.5,
             early_duration=2.0,
             fast_risk_0=0.45,
             fast_risk_1=0.18,
