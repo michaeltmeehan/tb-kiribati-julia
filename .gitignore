@@ -19,3 +19,7 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.log
+results/DoddExtended/natural_history_priors/draws.csv
+
+# Generated draw files
+results/**/*_draws.csv

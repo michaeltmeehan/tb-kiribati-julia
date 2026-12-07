@@ -27,6 +27,7 @@ include("demography/equilibrium.jl")
 include("demography/projected.jl")
 include("demography/cohort.jl")
 include("demography/operators.jl")
+include("demography/growth_only.jl")
 
 # ============================================================
 # Shared numerical infrastructure and mixing
@@ -90,6 +91,13 @@ include("outputs/summary.jl")
 include("simulation/ensemble.jl")
 
 # ============================================================
+# Projections
+# ============================================================
+
+include("projections/simulation.jl")
+include("projections/summaries.jl")
+
+# ============================================================
 # Inference
 # ============================================================
 
@@ -115,6 +123,8 @@ include("inference/diagnostics.jl")
 include("inference/annual_effects.jl")
 include("inference/reporting.jl")
 
+include("inference/predictive.jl")
+
 # ============================================================
 # Analysis and visualisation
 # ============================================================
@@ -125,6 +135,11 @@ include("visualisation/sensitivity.jl")
 include("visualisation/calibration.jl")
 include("visualisation/annual_effects.jl")
 include("visualisation/profiles.jl")
+include("visualisation/projections.jl")
+include("visualisation/priors.jl")
+include("visualisation/mixing.jl")
+include("visualisation/predictive.jl")
+include("visualisation/initialisation.jl")
 
 # ============================================================
 # Exports
@@ -169,6 +184,7 @@ export DemographicData,
     EquilibriumDemography,
     ProjectedDemography,
     CohortDemography,
+    GrowthOnlyDemography,
     apply_demography!,
     target_population
 
@@ -184,6 +200,9 @@ export simulate, simulate_from_draw
 export PreparedSimulation, prepare_simulation
 export equilibrate, equilibrium_parameter_check
 export simulate_ensemble, summarise_ensemble
+
+# Projections
+export project_scenarios, summarise_projections, compare_projections
 
 # Outputs
 export annual_events, annual_windows
@@ -219,12 +238,15 @@ export compare_calibrations, likelihood_ratio
 export TreatmentDeathObservation,
     treatment_death_probability,
     treatment_death_loglikelihood,
-    treatment_death_fit_rows
+    treatment_death_fit_rows,
+    treatment_cfr_posterior
 
 export RecurrentTBObservation,
     recurrence_loglikelihood
 
 export SiteTBObservation, site_loglikelihood
+
+export notification_predictive
 
 # Analysis
 export sensitivity_data,
@@ -242,5 +264,25 @@ export plot_calibration_national,
 
 export plot_annual_effects
 export plot_profile_likelihood
+
+export plot_projections,
+    plot_projections!,
+    plot_projection_effects,
+    plot_projection_effects!
+
+export plot_prior_posterior
+
+export plot_contact_matrix,
+    plot_contact_intensity
+
+export predictive_intervals,
+    plot_predictive!,
+    plot_predictive_summary,
+    plot_predictive_comparison,
+    plot_predictive_by_age,
+    plot_predictive_groups
+
+export plot_population_composition,
+    plot_compartment_prevalence
 
 end # module TBKiribatiJulia
