@@ -27,7 +27,7 @@ let
     mkpath(outdir)
 
     for (name, df) in pairs(result)
-        CSV.write(joinpath(outdir, "$name.csv"), df)
+        CSV.write(joinpath(outdir, "$name.csv"), df; newline="\n")
         println(rpad(string(name), 22), nrow(df), " rows")
     end
 

@@ -66,7 +66,7 @@ let
     end
 
     output = joinpath(metadata_dir, "file_manifest.csv")
-    CSV.write(output, manifest)
+    CSV.write(output, manifest; newline="\n")
 
     println("\nDATA PROVENANCE MANIFEST")
     println(combine(

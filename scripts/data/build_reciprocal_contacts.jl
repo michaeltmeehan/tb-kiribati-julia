@@ -63,7 +63,8 @@ let
     CSV.write(
         joinpath(outdir, "prem_reciprocal_2023_16.csv"),
         DataFrame(C16, :auto);
-        writeheader=false
+        writeheader=false,
+        newline="\n",
     )
 
     output = DataFrame(recipient_age=collect(0:95))
@@ -75,7 +76,8 @@ let
 
     CSV.write(
         joinpath(outdir, "prem_reciprocal_2023_96.csv"),
-        output
+        output;
+        newline="\n",
     )
 
     # --------------------------------------------------

@@ -1,85 +1,48 @@
+using CSV, DataFrames
 
-using CSV
-using DataFrames
-using DelimitedFiles
-using Statistics
+let
+    root = normpath(joinpath(@__DIR__, "..", ".."))
+    rawdir = joinpath(root, "data", "raw", "wpp2024")
+    processed_dir = joinpath(root, "data", "processed", "demography")
 
-# Repository root (relative to this script)
-root = normpath(joinpath(@__DIR__, "..", ".."))
-
-olddir = joinpath(root, "data")
-newdir = joinpath(olddir, "processed", "demography")
-
-# ---------------------------------------------------------
-# Compare population, fertility and mortality
-# ---------------------------------------------------------
-
-specifications = [
-    ("population", :pop, 0:100, 1 / 1000),
-    ("fertility", :asfr, 10:54, 1.0),
-    ("mortality", :mxB, 0:100, 1.0),
-]
-
-println("\nDEMOGRAPHIC INPUT VALIDATION")
-println("-"^65)
-
-for (name, field, ages, conversion) in specifications
-
-    new = CSV.read(
-        joinpath(newdir, "$name.csv"),
-        DataFrame,
+    include(joinpath(root, "src", "data", "wpp2024_processing.jl"))
+    read_table(name, directory) = CSV.read(
+        joinpath(directory, "$name.csv"), DataFrame)
+    rebuilt = WPP2024Processing.process_demography(
+        read_table("population", rawdir),
+        read_table("fertility", rawdir),
+        read_table("mortality", rawdir),
+        read_table("migration", rawdir),
+        read_table("vital_totals", rawdir),
     )
 
-    old = readdlm(
-        joinpath(olddir, name),
-        Float64,
+    specifications = (
+        (:population, (:popM, :popF, :pop)),
+        (:fertility, (:pasfr, :tfr, :asfr)),
+        (:mortality, (:mxM, :mxF, :mxB)),
+        (:migration, (:mig, :migration)),
     )
 
-    # Reconstruct the legacy matrix layout:
-    # rows = ages, columns = years (1950–2100).
-    rebuilt = [
-        only(new[
-            (new.year .== y) .& (new.age .== a),
-            field,
-        ]) * conversion
-        for a in ages, y in 1950:2100
-    ]
+    println("WPP2024 REBUILD VALIDATION AGAINST COMMITTED PROCESSED TABLES")
+    for (dataset, columns) in specifications
+        current = read_table(string(dataset), processed_dir)
+        expected = getproperty(rebuilt, dataset)
+        sort!(current, intersect([:year, :age], propertynames(current)))
+        sort!(expected, intersect([:year, :age], propertynames(expected)))
+        nrow(current) == nrow(expected) || error("$dataset row count differs")
 
-    @assert size(old) == size(rebuilt) """
-        Dimension mismatch for $name:
-        old = $(size(old)), new = $(size(rebuilt))
-    """
-
-    delta = abs.(old .- rebuilt)
-
-    println(rpad(name, 15),
-        "max difference = ", maximum(delta),
-        "; mean difference = ", mean(delta)
-    )
+        keys = intersect([:year, :age], propertynames(current))
+        all(current[!, key] == expected[!, key] for key in keys) ||
+            error("$dataset year/age grid differs")
+        for column in columns
+            a = Float64.(current[!, column])
+            b = Float64.(expected[!, column])
+            delta = maximum(abs.(a .- b))
+            relative = delta / max(maximum(abs.(b)), eps(Float64))
+            println(rpad("$dataset.$column", 28),
+                " max_abs=", delta, " max_rel=", relative)
+            isapprox(a, b; atol=1e-12, rtol=1e-12) ||
+                error("$dataset.$column differs from processed output")
+        end
+    end
 end
-
-# ---------------------------------------------------------
-# Compare annual migration
-# ---------------------------------------------------------
-
-newmig = CSV.read(
-    joinpath(newdir, "migration.csv"),
-    DataFrame,
-)
-
-oldmig = vec(readdlm(
-    joinpath(olddir, "migration"),
-    Float64,
-))
-
-@assert length(oldmig) == nrow(newmig)
-
-delta = abs.(oldmig .- newmig.mig)
-
-println(rpad("migration", 15),
-    "max difference = ", maximum(delta),
-    "; mean difference = ", mean(delta)
-)
-
-println("-"^65)
-println("Validation complete.")

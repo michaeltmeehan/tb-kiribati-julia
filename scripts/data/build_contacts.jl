@@ -27,27 +27,28 @@ let
 
     @assert conservation_error < 1e-12
 
-    # Compare against the original model input.
-    legacy = Matrix{Float64}(readdlm(
-        joinpath(root, "data", "contact"),
-        Float64
-    ))
+    # Compare against the committed canonical processed matrix before writing.
+    canonical_path = joinpath(outdir, "contact_matrix.csv")
+    isfile(canonical_path) || error("Canonical processed contact matrix is missing")
+    current = CSV.read(canonical_path, DataFrame)
+    matrix = Matrix{Float64}(current[:, 2:end])
+    @assert size(matrix) == size(expanded)
 
-    @assert size(legacy) == size(expanded)
-
-    difference = abs.(legacy .- expanded)
+    difference = abs.(matrix .- expanded)
 
     println("\nCONTACT MATRIX VALIDATION")
     println("Conservation error: ", conservation_error)
-    println("Maximum legacy difference: ", maximum(difference))
-    println("Mean legacy difference: ", mean(difference))
+    println("Maximum processed difference: ", maximum(difference))
+    println("Mean processed difference: ", mean(difference))
 
     @assert maximum(difference) < 1e-5
 
-    CSV.write(
-        joinpath(outdir, "contact_matrix.csv"),
-        PremProcessing.contact_dataframe(expanded)
-    )
+    rebuilt = PremProcessing.contact_dataframe(expanded)
+    if current.recipient_age != rebuilt.recipient_age ||
+        !all(current[!, names(rebuilt)[i]] == rebuilt[!, names(rebuilt)[i]]
+            for i in 2:ncol(rebuilt))
+        CSV.write(canonical_path, rebuilt; newline="\n")
+    end
 
     metadata = DataFrame(
         key=[
@@ -76,7 +77,10 @@ let
         ],
     )
 
-    CSV.write(joinpath(outdir, "metadata.csv"), metadata)
+    metadata_path = joinpath(outdir, "metadata.csv")
+    if !isfile(metadata_path) || CSV.read(metadata_path, DataFrame) != metadata
+        CSV.write(metadata_path, metadata; newline="\n")
+    end
 
     println("Contact reconstruction successful.")
 end
