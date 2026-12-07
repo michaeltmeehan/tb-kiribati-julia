@@ -252,50 +252,28 @@ let
     )
 
     # --------------------------------------------------
-    # Fixed treatment cohort mortality
+    # Treatment cohort mortality with parameter uncertainty
     # --------------------------------------------------
 
-    fixed_file = joinpath(
-        root, "results", "DoddExtended",
-        "six_parameter_turing",
-        "fixed_parameters.csv",
+    cfr_draws = unique(
+        select(
+            conditional,
+            :draw,
+            :treatment_cfr,
+        )
     )
 
-    if isfile(fixed_file)
+    @assert nrow(cfr_draws) ==
+        length(unique(cfr_draws.draw))
 
-        fixed = CSV.read(fixed_file, DataFrame)
-
-        q = only(
-            fixed.value[
-                fixed.parameter .== "treatment_cfr"
-            ]
-        )
-
-        q_T = q isa Real ?
-              Float64(q) : parse(Float64, q)
-
-    else
-
-        @warn "Using current fixed treatment CFR definitions"
-
-        q_T = median(
-            TB.doddextended_priors().treatment_cfr
-        )
-
-        overrides = TB.extended_fixed_parameters()
-
-        if haskey(overrides, :treatment_cfr)
-            q_T = overrides.treatment_cfr
-        end
-    end
+    @assert all(
+        q -> isfinite(q) && 0 <= q <= 1,
+        cfr_draws.treatment_cfr,
+    )
 
     treatment_draws = crossjoin(
-        DataFrame(draw=unique(conditional.draw)),
+        cfr_draws,
         select(treatment_obs, :year),
-    )
-
-    treatment_draws.treatment_cfr = fill(
-        q_T, nrow(treatment_draws)
     )
 
     treatment_pred = TB.conditional_binomial_predictive(

@@ -102,9 +102,29 @@ let
         treatment_deaths=treatment_deaths,
         solver=TB.Tsit5())
 
-    defaults = merge(map(median, problem.prior),
+    cfr_posterior = TB.treatment_cfr_posterior(
+        problem.treatment_deaths,
+        problem.prior.treatment_cfr,
+    )
+
+    defaults = merge(
+        map(median, problem.prior),
         TB.extended_fixed_parameters(),
-        (detection_trend=0.0, sigma_obs=0.30, tau_year=0.18))
+        (
+            detection_trend=0.0,
+            sigma_obs=0.30,
+            tau_year=0.18,
+            treatment_cfr=median(cfr_posterior),
+        ),
+    )
+
+    println("Fixed treatment CFR: ", defaults.treatment_cfr)
+
+    @assert isapprox(
+        defaults.treatment_cfr,
+        0.0610605;
+        atol=1e-7,
+    )
 
     # Validate reproduction of the calibrated reference before processing draws.
     map_fit = merge(defaults, (
@@ -117,7 +137,7 @@ let
     ))
     reference_ll = TB.calibration_loglikelihood(problem, map_fit)
     println("Reference MAP likelihood: $reference_ll")
-    isapprox(reference_ll, -950.1934951044775; atol=0.1) ||
+    isapprox(reference_ll, -864.5012438813937; atol=0.1) ||
         error("The calibration setup no longer reproduces the reference MAP likelihood")
 
     prediction_vars = (
@@ -140,7 +160,11 @@ let
     for (number, row_id) in enumerate(selected_rows)
         r = draws[row_id, :]
         pars = NamedTuple{free}(Tuple(Float64(r[k]) for k in free))
-        theta = merge(defaults, pars)
+        theta = merge(
+            defaults,
+            pars,
+            (treatment_cfr=rand(rng, cfr_posterior),),
+        )
         chain_id = Int(r.chain)
         iteration_id = :iteration in propertynames(draws) ? Int(r.iteration) : row_id
         try
@@ -176,6 +200,7 @@ let
                     nu=pars.nu, omega=pars.omega,
                     detection_logitK=pars.detection_logitK,
                     r_SP=pars.r_SP,
+                    treatment_cfr=theta.treatment_cfr,
                 ))
             end
 
@@ -193,9 +218,19 @@ let
                     expected=Float64(a.expected),
                 ))
             end
-            push!(selected_parameters, merge((
-                draw_id=number, source_row=row_id, chain=chain_id,
-                iteration=iteration_id), pars))
+            push!(
+                selected_parameters,
+                merge(
+                    (
+                        draw_id=number,
+                        source_row=row_id,
+                        chain=chain_id,
+                        iteration=iteration_id,
+                    ),
+                    pars,
+                    (treatment_cfr=theta.treatment_cfr,),
+                ),
+            )
         catch err
             push!(failure_rows, (
                 draw_id=number, source_row=row_id,

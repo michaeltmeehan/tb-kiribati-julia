@@ -1,0 +1,2 @@
+nchains,warmup,samples_per_chain,posterior_predictions,seed,sampler,julia_version,git_commit,git_dirty
+4,1500,2500,200,20261125,RobustAdaptiveMetropolis,1.13.3,c9674d55cd788ffeb2da92ea9d8069c99327206b,true

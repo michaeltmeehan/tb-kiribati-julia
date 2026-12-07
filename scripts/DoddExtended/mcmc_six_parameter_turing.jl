@@ -98,9 +98,21 @@ let
 
     all(k -> haskey(problem.prior, k), free) ||
         error("Missing a free-parameter prior in parameters.jl")
-    defaults = merge(map(median, problem.prior),
+    cfr_posterior = TB.treatment_cfr_posterior(
+        problem.treatment_deaths,
+        problem.prior.treatment_cfr,
+    )
+
+    defaults = merge(
+        map(median, problem.prior),
         TB.extended_fixed_parameters(),
-        (detection_trend=0.0, sigma_obs=0.30, tau_year=0.18))
+        (
+            detection_trend=0.0,
+            sigma_obs=0.30,
+            tau_year=0.18,
+            treatment_cfr=median(cfr_posterior),
+        ),
+    )
     posterior = tb_six_parameter_posterior(problem, defaults, problem.prior)
 
     map_start = (
@@ -122,7 +134,7 @@ let
     check = TB.calibration_loglikelihood(problem, merge(defaults, map_start))
     println("\nTURING + ADVANCEDMH: SIX-PARAMETER DoddExtended")
     println("MAP log likelihood recheck: ", check)
-    isapprox(check, -950.1934951044775; atol=0.1) ||
+    isapprox(check, -864.5012438813937; atol=0.1) ||
         error("Likelihood changed from the validated MAP setup; check code/data")
     println("Chains=$nchains; warmup=$nwarm; saved samples/chain=$nsamples")
     println("Sampler: AdvancedMH.RobustAdaptiveMetropolis; no gradients")
@@ -301,7 +313,11 @@ let
         for (i, ix) in enumerate(selected)
             r = combined[ix, :]
             vals = NamedTuple{free}(Tuple(Float64(r[k]) for k in free))
-            theta = merge(defaults, vals)
+            theta = merge(
+                defaults,
+                vals,
+                (treatment_cfr=rand(rng, cfr_posterior),),
+            )
             out = TB.predict(problem, theta; variables=(
                 :population, :incidence, :notifications, :mortality,
                 :latent_prevalence, :untreated_active_prevalence,
@@ -322,6 +338,7 @@ let
                     active_pct=100 * total(:untreated_active_prevalence) / pop,
                     recurrent_fraction=n > 0 ? total(:recurrent_notifications) / n : NaN,
                     pulmonary_fraction=n > 0 ? total(:pulmonary_notifications) / n : NaN,
+                    treatment_cfr=theta.treatment_cfr,
                 ))
             end
             i % 25 == 0 && println("Posterior predictions: $i / $(length(selected))")

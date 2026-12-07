@@ -139,6 +139,7 @@ include("visualisation/projections.jl")
 include("visualisation/priors.jl")
 include("visualisation/mixing.jl")
 include("visualisation/predictive.jl")
+include("visualisation/initialisation.jl")
 
 # ============================================================
 # Exports
@@ -237,7 +238,8 @@ export compare_calibrations, likelihood_ratio
 export TreatmentDeathObservation,
     treatment_death_probability,
     treatment_death_loglikelihood,
-    treatment_death_fit_rows
+    treatment_death_fit_rows,
+    treatment_cfr_posterior
 
 export RecurrentTBObservation,
     recurrence_loglikelihood
@@ -279,5 +281,8 @@ export predictive_intervals,
     plot_predictive_comparison,
     plot_predictive_by_age,
     plot_predictive_groups
+
+export plot_population_composition,
+    plot_compartment_prevalence
 
 end # module TBKiribatiJulia

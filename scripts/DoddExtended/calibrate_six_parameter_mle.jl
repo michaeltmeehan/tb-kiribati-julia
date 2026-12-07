@@ -70,10 +70,21 @@ let
 
     # Everything except the six free parameters is fixed at its prior median.
     # The detection trend and observation dispersion are explicit assumptions.
-    defaults = merge(map(median, problem.prior),
+    cfr_posterior = TB.treatment_cfr_posterior(
+        problem.treatment_deaths,
+        problem.prior.treatment_cfr,
+    )
+
+    defaults = merge(
+        map(median, problem.prior),
         TB.extended_fixed_parameters(),
-        (detection_trend=0.0,
-            sigma_obs=0.30, tau_year=0.18))
+        (
+            detection_trend=0.0,
+            sigma_obs=0.30,
+            tau_year=0.18,
+            treatment_cfr=median(cfr_posterior),
+        ),
+    )
     fixed_names = Tuple(k for k in keys(problem.prior) if !(k in free_names))
     fixed = NamedTuple{fixed_names}(
         Tuple(getproperty(defaults, k) for k in fixed_names))

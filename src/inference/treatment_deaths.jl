@@ -1,5 +1,6 @@
 
 using Distributions: Binomial, logpdf
+import Distributions
 
 """
 Conditional binomial observation model for deaths among
@@ -124,4 +125,24 @@ function treatment_death_fit_rows(
         )
         for r in obs.rows
     ]
+end
+
+function treatment_cfr_posterior(
+    obs::TreatmentDeathObservation,
+    prior::Distributions.Beta,
+)
+    iszero(obs.background_hazard) ||
+        throw(ArgumentError(
+            "Conjugate calibration requires zero background hazard"
+        ))
+
+    α, β = Distributions.params(prior)
+
+    D = sum(r.died for r in obs.rows)
+    N = sum(r.cohort_size for r in obs.rows)
+
+    return Distributions.Beta(
+        α + D,
+        β + N - D,
+    )
 end

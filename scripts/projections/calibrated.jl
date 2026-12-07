@@ -60,9 +60,22 @@ let
         recurrence=recurrence, site=site,
         treatment_deaths=treatment_deaths, solver=TB.Tsit5())
 
-    defaults = merge(map(median, problem.prior),
+    cfr_posterior = TB.treatment_cfr_posterior(
+        problem.treatment_deaths,
+        problem.prior.treatment_cfr,
+    )
+
+    defaults = merge(
+        map(median, problem.prior),
         TB.extended_fixed_parameters(),
-        (detection_trend=0.0, sigma_obs=0.30, tau_year=0.18))
+        (
+            detection_trend=0.0,
+            sigma_obs=0.30,
+            tau_year=0.18,
+            treatment_cfr=median(cfr_posterior),
+        ),
+    )
+
     map_draw = (
         beta=10.985230913865225,
         Lambda0=0.006339206566999288,
@@ -72,10 +85,37 @@ let
         r_SP=3.488980445181244,
     )
     reference_ll = TB.calibration_loglikelihood(
-        problem, merge(defaults, map_draw))
+        problem,
+        merge(defaults, map_draw),
+    )
+
     println("Reference MAP log likelihood: ", reference_ll)
-    isapprox(reference_ll, -950.1934951044775; atol=0.1) ||
+
+    isapprox(reference_ll, -864.5012438813937; atol=0.1) ||
         error("Calibration/model inputs differ from reference MAP")
+
+    map_file = joinpath(
+        root,
+        "results",
+        "DoddExtended",
+        "six_parameter_map",
+        "parameters.csv",
+    )
+
+    map_table = CSV.read(map_file, DataFrame)
+
+    map_draw = NamedTuple{free}(
+        Tuple(
+            Float64(
+                only(
+                    map_table.fitted[
+                        map_table.parameter .== String(k)
+                    ]
+                )
+            )
+            for k in free
+        )
+    )
 
     # Historical trajectory ends at 2025 AFTER the 2024->2025
     # demographic reconciliation; its final state is 2025+.
@@ -83,7 +123,17 @@ let
         model, setup.demography;
         start_year=1970, end_year=start_year, solver=TB.Tsit5())
 
-    draws = [(id=0, chain=0, iteration=0, theta=map_draw)]
+    draws = [
+        (
+        id=0,
+        chain=0,
+        iteration=0,
+        theta=merge(
+            map_draw,
+            (treatment_cfr=median(cfr_posterior),),
+        ),
+    )
+    ]
     if ndraws > 0
         input_file = joinpath(root, "results", "DoddExtended",
             "six_parameter_turing", "posterior_draws.csv")
@@ -105,6 +155,10 @@ let
         for (j, i) in enumerate(selected)
             r = posterior[i, :]
             vals = NamedTuple{free}(Tuple(Float64(r[k]) for k in free))
+            vals = merge(
+                vals,
+                (treatment_cfr=rand(rng, cfr_posterior),),
+            )
             iteration = :iteration in propertynames(posterior) ? Int(r.iteration) : i
             push!(draws, (id=j, chain=Int(r.chain), iteration=iteration, theta=vals))
         end
