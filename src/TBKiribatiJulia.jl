@@ -4,137 +4,30 @@ module TBKiribatiJulia
 using LinearAlgebra
 using DifferentialEquations
 
-# ============================================================
-# Data
-# ============================================================
-
-include("data/contacts.jl")
-include("data/notifications.jl")
-include("data/surveillance.jl")
-
-# ============================================================
-# State layout
-# ============================================================
-
-include("models/state_layout.jl")
-
-# ============================================================
-# Demography
-# ============================================================
-
-include("demography/data.jl")
-include("data/processed.jl")
-include("demography/equilibrium.jl")
-include("demography/projected.jl")
-include("demography/cohort.jl")
-include("demography/operators.jl")
-include("demography/growth_only.jl")
-
-# ============================================================
-# Shared numerical infrastructure and mixing
-# ============================================================
-
-include("simulation/context.jl")
-include("mixing/model_mixing.jl")
-
-# ============================================================
-# DoddExtended
-# ============================================================
-
-include("models/DoddExtended/model.jl")
-include("models/DoddExtended/presentation.jl")
-include("models/DoddExtended/parameters.jl")
-include("models/DoddExtended/dynamics.jl")
-include("models/DoddExtended/initial_conditions.jl")
-
-# ============================================================
-# Simulation
-# ============================================================
-
-include("simulation/simulate.jl")
-
-# ============================================================
-# Epidemiological outputs
-# ============================================================
-
-include("outputs/counters.jl")
-include("outputs/aggregation.jl")
-include("outputs/extraction.jl")
-
-include("models/DoddExtended/outputs.jl")
-
-include("outputs/summary.jl")
-
-# ============================================================
-# Ensemble simulation
-# ============================================================
-
-include("simulation/ensemble.jl")
-
-# ============================================================
-# Projections
-# ============================================================
-
-include("projections/simulation.jl")
-include("projections/summaries.jl")
-
-# ============================================================
-# Inference
-# ============================================================
-
-include("inference/sampling.jl")
-
-# Observation distributions and likelihood primitives
-include("inference/likelihoods.jl")
-
-# Observation-specific likelihoods
-include("inference/notifications.jl")
-include("inference/treatment_deaths.jl")
-include("inference/recurrence.jl")
-include("inference/site.jl")
-
-# Calibration and optimisation
-include("inference/calibration.jl")
-include("inference/optimisation.jl")
-
-# Inference diagnostics and reporting
-include("inference/profiles.jl")
-include("inference/diagnostics.jl")
-include("inference/annual_effects.jl")
-include("inference/reporting.jl")
-
-include("inference/predictive.jl")
-
-# ============================================================
-# Analysis and visualisation
-# ============================================================
-
-include("analysis/sensitivity.jl")
-
-include("visualisation/sensitivity.jl")
-include("visualisation/calibration.jl")
-include("visualisation/annual_effects.jl")
-include("visualisation/profiles.jl")
-include("visualisation/projections.jl")
-include("visualisation/priors.jl")
-include("visualisation/mixing.jl")
-include("visualisation/predictive.jl")
-include("visualisation/initialisation.jl")
+# The order follows the scientific data flow: inputs, demography, model,
+# simulation, outputs, then inference and plotting.
+include("data.jl")
+include("numerics.jl")
+include("demography.jl")
+include("model.jl")
+include("parameters.jl")
+include("dynamics.jl")
+include("initialisation.jl")
+include("simulation.jl")
+include("outputs.jl")
+include("projections.jl")
+include("sampling.jl")
+include("observations.jl")
+include("calibration.jl")
+include("predictive.jl")
+include("plotting.jl")
 
 # ============================================================
 # Exports
 # ============================================================
 
 # Data
-export validate_contact_matrix
-
-export load_notification_observations
-
-export load_annual_counts,
-    load_site_notifications,
-    load_treatment_outcomes,
-    load_historical_notification_types,
-    load_kiribati_surveillance
+export load_kiribati_surveillance
 
 export combine_notification_observations
 
@@ -146,8 +39,7 @@ export make_parameters, initial_state, priors
 # Models
 export DoddExtendedTBModel, DoddExtendedTBParameters
 
-export extended_presentation, load_kiribati_presentation,
-    kiribati_presentation
+export kiribati_presentation
 export extended_fixed_parameters
 
 # Demography
@@ -163,10 +55,10 @@ export DemographicData,
     apply_demography!,
     target_population
 
-export age_and_survive!, reconcile_population!
 export demographic_mortality_year
 export load_age_migration, cohort_migration
 export ProcessedData
+export age_and_survive!, reconcile_population!, annual_windows
 
 # Mixing
 export normalise_model_contacts, adult_infectiousness
@@ -180,7 +72,7 @@ export simulate_ensemble, summarise_ensemble
 export project_scenarios, summarise_projections, compare_projections
 
 # Outputs
-export annual_events, annual_windows
+export annual_events
 export aggregate_age_groups
 export model_output, model_outputs
 
@@ -201,13 +93,8 @@ export MAPFit, fit_map, calibration_diagnostics
 
 export AnnualRandomEffectNB2Observation
 export observation_priors
-export observation_variance
-export observation_year_loglikelihood
-export quadrature_convergence
-export posterior_annual_effects
 
 export AbstractCalibrationFit, MLEFit, fit_mle
-export profile_likelihood, profile_likelihoods
 
 export TreatmentDeathObservation,
     treatment_death_probability,
@@ -222,22 +109,10 @@ export SiteTBObservation, site_loglikelihood
 
 export notification_predictive
 
-# Analysis
-export sensitivity_data,
-    sensitivity_correlations,
-    sensitivity_prcc
-
 # Visualisation and reporting
-export plot_parameter_pairs,
-    plot_parameter_outcomes,
-    plot_prcc_heatmap
-
 export plot_calibration_national,
     plot_calibration_by_age,
     save_calibration
-
-export plot_annual_effects
-export plot_profile_likelihood
 
 export plot_projections,
     plot_projections!,
