@@ -1,6 +1,6 @@
 # TB Kiribati consolidation — Phase 3: Retire legacy models
 
-Date: 8 December 2026  
+Date: 8 December 2026
 Branch: `refactor/consolidation`
 
 Phase 3 removes the classic Dodd and Ragonnet implementations and keeps the
