@@ -21,6 +21,14 @@
 \begin{document}
 \maketitle
 
+\begin{center}
+\fbox{\parbox{0.9\textwidth}{\textbf{Historical document.} This appendix
+describes an earlier implementation and predates the DoddExtended-only
+codebase. References to ten-state models and epidemiological burn-in do not
+describe the current implementation. Review and update the scientific claims
+before using this appendix as current methods documentation.}}
+\end{center}
+
 \begin{abstract}
 This appendix documents the mathematical and computational methods implemented in the \repo\ Julia codebase. The description was reconstructed directly from the active package source and analysis scripts on the \code{main} branch and then cross-checked against the implementation. The model is a deterministic, age-structured tuberculosis (TB) transmission model with 96 single-year age classes, ten epidemiological states, seven cumulative event counters, annual discrete demographic updates, equilibrium and time-varying demographic regimes, and likelihood-based calibration to age-specific notifications and WHO incidence estimates. Where the implementation contains choices that are easy to overlook---for example, exclusion of infectious sources younger than 15 years from the force of infection, inclusion of relapse in the primary incidence summaries, and exact annual reconciliation to externally supplied age-specific population targets---these are stated explicitly. A final audit section records implementation inconsistencies or reproducibility issues that should be resolved before this appendix is treated as a frozen methods specification.
 \end{abstract}

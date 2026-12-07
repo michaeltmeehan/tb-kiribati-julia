@@ -146,7 +146,7 @@ then evaluates all parameter draws.
 Additional keywords configure prepare_simulation.
 """
 function simulate_ensemble(
-    model::AbstractTBModel,
+    model,
     draws,
     demography::AbstractDemography;
     start_year::Real,

@@ -3,7 +3,7 @@ using Random
 using Distributions
 
 """
-    sample_prior(rng::AbstractRNG, model::AbstractTBModel)
+    sample_prior(rng::AbstractRNG, model)
 
 Draw a parameter set independently from the distributions
 returned by `priors(model)`.
@@ -17,15 +17,15 @@ by `make_parameters(model, draw)`.
 """
 function sample_prior(
     rng::AbstractRNG,
-    model::AbstractTBModel,
+    model,
 )
     return map(d -> rand(rng, d), priors(model))
 end
 
 """
-    sample_prior(model::AbstractTBModel)
+    sample_prior(model)
 
 Draw a parameter set using the default random number generator.
 """
-sample_prior(model::AbstractTBModel) =
+sample_prior(model) =
     sample_prior(Random.default_rng(), model)

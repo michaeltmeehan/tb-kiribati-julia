@@ -77,7 +77,7 @@ The callback reads the current integrator context rather
 than capturing any proposal-specific parameter values.
 """
 function prepare_simulation(
-    model::AbstractTBModel,
+    model,
     demography::AbstractDemography;
     start_year::Real,
     end_year::Real,
@@ -271,7 +271,7 @@ end
 # ------------------------------------------------------------
 
 function simulate(
-    model::AbstractTBModel,
+    model,
     params,
     demography::AbstractDemography;
     u0::AbstractVector,
@@ -291,7 +291,7 @@ end
 
 
 function simulate_from_draw(
-    model::AbstractTBModel,
+    model,
     draw::NamedTuple,
     demography::AbstractDemography;
     start_year::Real,

@@ -150,7 +150,7 @@ population reconciliation.
 """
 function apply_demography!(
     u::AbstractVector,
-    model::AbstractTBModel,
+    model,
     demography::AbstractDemography,
     year::Real;
     susceptible_compartment::Int=1,

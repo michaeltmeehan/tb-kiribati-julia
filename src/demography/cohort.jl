@@ -242,7 +242,7 @@ Cumulative counters are not modified.
 """
 function apply_demography!(
     u::AbstractVector,
-    model::AbstractTBModel,
+    model,
     demography::CohortDemography,
     year::Real;
     susceptible_compartment::Int=1,

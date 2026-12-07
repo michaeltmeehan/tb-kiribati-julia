@@ -22,11 +22,11 @@ These are population counts, not prevalence proportions.
 
 ## Existing observation-facing outputs
 
-For **Dodd**, `incidence`, `notifications` and `mortality` extrapolate directly modelled pulmonary events to all-form TB using the fixed `pulmonary_fraction`.
-
-For **DoddExtended**, all three disease presentations are modelled explicitly, so the corresponding outputs equal the direct event counts.
-
-Both models currently identify notification with detection followed immediately by treatment initiation. No separate reporting probability or diagnosis-to-treatment delay is modelled.
+The DoddExtended model represents smear-positive, smear-negative and
+extrapulmonary disease explicitly. `incidence`, `notifications` and
+`mortality` therefore correspond to direct event counts. Notification is
+identified with detection followed immediately by treatment initiation; no
+separate reporting probability or diagnosis-to-treatment delay is modelled.
 
 ## Treatment history and recurrence
 
@@ -44,4 +44,4 @@ The presentation probabilities used at disease onset are derived from historical
 
 Direct events and stocks are produced by the mechanistic model. Reporting probabilities, extrapolation to unmodelled disease presentations, surveillance classification and measurement error should ultimately be handled by an explicit observation layer during inference consolidation.
 
-Existing output aliases are retained temporarily for backward compatibility.
+Existing output aliases remain part of the current DoddExtended output API.

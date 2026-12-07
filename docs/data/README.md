@@ -38,9 +38,6 @@ model = DoddExtendedTBModel(
 `setup_kiribati_data` loads a single `DemographicData`, the original 96×96
 contact matrix, WHO observations and the 2007–2012 age-specific notification
 presentation rows. It constructs no model or calibration configuration.
-`setup_dodd_analysis` remains a compatibility entry point for classic Dodd
-scripts and adds the classic model; maintained DoddExtended workflows use the
-data-only function.
 
 The public processed loaders are:
 

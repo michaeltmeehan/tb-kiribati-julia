@@ -54,7 +54,7 @@ end
 const DE = DoddExtendedStates
 
 
-struct DoddExtendedTBModel <: AbstractTBModel
+struct DoddExtendedTBModel
     layout::StateLayout
     contact::Matrix{Float64}
     infectiousness::Vector{Float64}

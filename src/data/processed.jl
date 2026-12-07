@@ -219,26 +219,3 @@ function load_contacts(;
 end
 
 end # module ProcessedData
-
-"""
-    load_demographic_data(root; first_year=1950,
-        first_fertility_age=10, female_fraction=0.485)
-
-Compatibility entry point for workflows that pass a repository root or its
-`data/` directory. Data are read only from `data/processed/demography/`.
-"""
-function load_demographic_data(
-    root_or_data::AbstractString;
-    first_year::Int=1950,
-    first_fertility_age::Int=10,
-    female_fraction::Real=0.485,
-)
-    (first_year, first_fertility_age, Float64(female_fraction)) ==
-        (1950, 10, 0.485) ||
-        throw(ArgumentError(
-            "Processed WPP2024 uses its documented year and fertility conventions"
-        ))
-    path = normpath(abspath(root_or_data))
-    root = basename(path) == "data" ? dirname(path) : path
-    return ProcessedData.load_demographic_data(; root)
-end

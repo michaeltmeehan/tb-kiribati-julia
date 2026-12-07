@@ -43,7 +43,7 @@ end
 
 
 function CalibrationProblem(
-    model::AbstractTBModel,
+    model,
     demography::AbstractDemography,
     observations;
     start_year::Integer,
@@ -198,7 +198,7 @@ function model_draw(
 end
 
 
-calibration_diagnostic_variables(model::AbstractTBModel) =
+calibration_diagnostic_variables(model) =
     default_output_variables(model)
 
 calibration_diagnostic_variables(model::DoddExtendedTBModel) = (

@@ -71,39 +71,3 @@ function setup_kiribati_data(;
         contact_file=joinpath(paths.contacts, "contact_matrix.csv"),
     )
 end
-
-"""
-    setup_dodd_analysis(; kwargs...)
-
-Compatibility setup for the classic Dodd scripts. Data come from the same
-canonical processed interface; model construction remains explicit here.
-"""
-function setup_dodd_analysis(;
-    use_historical_notifications::Bool=false,
-    national_start_year::Int=1980,
-    kwargs...,
-)
-    data = setup_kiribati_data(; kwargs...)
-    notifications = data.surveillance.age_notification_source
-    model = DoddTBModel(data.contact)
-    observations = if use_historical_notifications
-        combine_notification_observations(
-            data.age_observations,
-            data.surveillance.national_notifications;
-            n_age_groups=length(data.age_labels),
-            start_year=data.start_year,
-            end_year=data.end_year,
-            national_start_year,
-        )
-    else
-        data.age_observations
-    end
-    output_dir = joinpath(data.paths.root, "results", "Dodd")
-    return merge(data, (
-        model,
-        notifications,
-        observations,
-        calibration_years=[obs.year for obs in observations],
-        output_dir,
-    ))
-end

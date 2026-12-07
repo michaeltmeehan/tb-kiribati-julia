@@ -144,7 +144,7 @@ end
 
 annual_events(
     sol,
-    model::AbstractTBModel,
+    model,
     counter::Integer;
     years,
 ) = annual_events(

@@ -8,7 +8,7 @@ end
 
 function OutputExtraction(
     solution,
-    model::AbstractTBModel;
+    model;
     years,
 )
     return OutputExtraction(
@@ -81,7 +81,7 @@ Extract one epidemiological output.
 Model-specific methods dispatch on Val(variable).
 """
 function model_output(
-    model::AbstractTBModel,
+    model,
     solution,
     variable::Symbol;
     years,
@@ -111,7 +111,7 @@ Returns a NamedTuple containing metadata and one matrix
 for each requested variable.
 """
 function model_outputs(
-    model::AbstractTBModel,
+    model,
     solution;
     variables::Tuple=default_output_variables(model),
     years,
@@ -159,7 +159,7 @@ end
 
 
 function model_output(
-    model::AbstractTBModel,
+    model,
     extraction::OutputExtraction,
     ::Val{V},
 ) where {V}

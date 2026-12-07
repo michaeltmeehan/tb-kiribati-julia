@@ -35,7 +35,7 @@ Container for the model, its parameters, demography
 and numerical workspace.
 """
 struct SimulationContext{
-    M<:AbstractTBModel,
+    M,
     P,
     D,
     W<:TBWorkspace,

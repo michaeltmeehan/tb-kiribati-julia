@@ -1,7 +1,7 @@
 using SciMLBase: successful_retcode
 
 function project_scenarios(
-    model::AbstractTBModel,
+    model,
     params,
     data::DemographicData;
     u0::AbstractVector,

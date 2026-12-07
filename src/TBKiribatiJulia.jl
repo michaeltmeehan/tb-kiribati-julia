@@ -13,10 +13,10 @@ include("data/notifications.jl")
 include("data/surveillance.jl")
 
 # ============================================================
-# Model interfaces
+# State layout
 # ============================================================
 
-include("models/abstract.jl")
+include("models/state_layout.jl")
 
 # ============================================================
 # Demography
@@ -38,16 +38,6 @@ include("simulation/context.jl")
 include("mixing/model_mixing.jl")
 
 # ============================================================
-# Dodd
-# ============================================================
-
-include("models/Dodd/model.jl")
-include("models/Dodd/parameters.jl")
-include("models/Dodd/dynamics.jl")
-include("models/Dodd/initial_conditions.jl")
-include("models/Dodd/priors.jl")
-
-# ============================================================
 # DoddExtended
 # ============================================================
 
@@ -58,18 +48,10 @@ include("models/DoddExtended/dynamics.jl")
 include("models/DoddExtended/initial_conditions.jl")
 
 # ============================================================
-# Ragonnet
-# ============================================================
-
-include("models/Ragonnet/model.jl")
-include("models/Ragonnet/initial_conditions.jl")
-
-# ============================================================
 # Simulation
 # ============================================================
 
 include("simulation/simulate.jl")
-include("simulation/equilibrium.jl")
 
 # ============================================================
 # Epidemiological outputs
@@ -79,9 +61,7 @@ include("outputs/counters.jl")
 include("outputs/aggregation.jl")
 include("outputs/extraction.jl")
 
-include("models/Dodd/outputs.jl")
 include("models/DoddExtended/outputs.jl")
-include("models/Ragonnet/outputs.jl")
 
 include("outputs/summary.jl")
 
@@ -119,7 +99,6 @@ include("inference/optimisation.jl")
 
 # Inference diagnostics and reporting
 include("inference/profiles.jl")
-include("inference/model_comparison.jl")
 include("inference/diagnostics.jl")
 include("inference/annual_effects.jl")
 include("inference/reporting.jl")
@@ -147,9 +126,7 @@ include("visualisation/initialisation.jl")
 # ============================================================
 
 # Data
-export load_contact_matrix,
-    validate_contact_matrix,
-    aggregate_contact_matrix
+export validate_contact_matrix
 
 export load_notification_observations
 
@@ -162,15 +139,12 @@ export load_annual_counts,
 export combine_notification_observations
 
 # Model interface
-export AbstractTBModel
 export StateLayout, state_layout, nstates, state_index
-export state_dimension, validate_model_interface
+export state_dimension
 export make_parameters, initial_state, priors
 
 # Models
-export DoddTBModel, DoddTBParameters, DoddDetection
 export DoddExtendedTBModel, DoddExtendedTBParameters
-export RagonnetTBModel, RagonnetTBParameters
 
 export extended_presentation, load_kiribati_presentation,
     kiribati_presentation
@@ -178,7 +152,6 @@ export extended_fixed_parameters
 
 # Demography
 export DemographicData,
-    load_demographic_data,
     get_population,
     fertility_rate,
     mortality_rate,
@@ -201,7 +174,6 @@ export normalise_model_contacts, adult_infectiousness
 # Simulation
 export simulate, simulate_from_draw
 export PreparedSimulation, prepare_simulation
-export equilibrate, equilibrium_parameter_check
 export simulate_ensemble, summarise_ensemble
 
 # Projections
@@ -236,7 +208,6 @@ export posterior_annual_effects
 
 export AbstractCalibrationFit, MLEFit, fit_mle
 export profile_likelihood, profile_likelihoods
-export compare_calibrations, likelihood_ratio
 
 export TreatmentDeathObservation,
     treatment_death_probability,
