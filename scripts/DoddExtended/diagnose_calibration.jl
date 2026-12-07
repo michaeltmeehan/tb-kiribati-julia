@@ -236,12 +236,7 @@ function diagnose_dodd_calibration(fit; nsim=3000)
     # 4. Model burden versus WHO estimates
     # --------------------------------------------------
 
-    who_file = joinpath(
-        root, "data", "processed", "surveillance",
-        "estimates", "tb_burden_national.csv",
-    )
-
-    who = CSV.read(who_file, DataFrame)
+    who = TB.ProcessedData.load_estimates(:burden_national; root)
     sort!(who, :year)
 
     fig = Figure(size=(1100, 750))

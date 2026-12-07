@@ -13,19 +13,16 @@ include(joinpath(@__DIR__, "..", "common", "kiribati_setup.jl"))
 start_year = 1970
 end_year = 2026
 
-setup = setup_dodd_analysis(
+setup = setup_kiribati_data(
     start_year=start_year,
     end_year=end_year,
     output_years=2013:2025,
 )
 
-presentation = load_kiribati_presentation(
-    setup.surveillance_dir;
-    years=2007:2012,
-)
+presentation = setup.presentation
 
 model = DoddExtendedTBModel(
-    setup.model.contact,
+    setup.contact,
     presentation.presentation;
     reinfection=true,
 )

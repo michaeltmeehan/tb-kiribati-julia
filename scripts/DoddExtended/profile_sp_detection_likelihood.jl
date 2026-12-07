@@ -26,10 +26,9 @@ let
     mkpath(result_dir)
 
     include(joinpath(@__DIR__, "..", "common", "kiribati_setup.jl"))
-    setup = setup_dodd_analysis(
+    setup = setup_kiribati_data(
         start_year=start_year, end_year=end_year, output_years=2013:2024)
-    pres = TB.load_kiribati_presentation(
-        setup.surveillance_dir; years=2007:2012)
+    pres = setup.presentation
     model = TB.DoddExtendedTBModel(
         setup.contact, pres.presentation; reinfection=true)
 

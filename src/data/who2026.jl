@@ -598,13 +598,13 @@ function build_surveillance(rawdir, outdir)
 
     mkpath(outdir)
     for (name, table) in pairs(tables)
-        CSV.write(joinpath(outdir, "$name.csv"), table)
+        CSV.write(joinpath(outdir, "$name.csv"), table; newline="\n")
     end
 
     checkdir = joinpath(outdir, "validation")
     mkpath(checkdir)
     for (name, table) in pairs(checks)
-        CSV.write(joinpath(checkdir, "$name.csv"), table)
+        CSV.write(joinpath(checkdir, "$name.csv"), table; newline="\n")
     end
 
     return (; tables..., checks...)
@@ -659,6 +659,7 @@ function build_country_burden(rawdir, outdir)
     CSV.write(
         joinpath(outdir, "tb_burden_national.csv"),
         df,
+        newline="\n",
     )
 
     return df
@@ -719,11 +720,13 @@ function build_estimates(rawdir, outdir)
     CSV.write(
         joinpath(outdir, "tb_incidence_age_sex.csv"),
         burden,
+        newline="\n",
     )
 
     CSV.write(
         joinpath(outdir, "tb_preventive_treatment.csv"),
         preventive,
+        newline="\n",
     )
 
     return (

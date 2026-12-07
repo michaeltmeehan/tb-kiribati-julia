@@ -1,5 +1,3 @@
-using DelimitedFiles: readdlm
-
 abstract type AbstractDemography end
 
 """
@@ -8,8 +6,8 @@ Demographic inputs for Kiribati.
 Rows of population, fertility and mortality matrices correspond
 to single-year ages. Columns correspond to calendar years.
 
-Population and migration data are stored in thousands in the
-source files and converted to individuals when retrieved.
+The processed input loader reads population and migration in persons and
+converts them to thousands for storage here. Accessors return individuals.
 """
 struct DemographicData
     population::Matrix{Float64}
@@ -21,92 +19,6 @@ struct DemographicData
     last_year::Int
     first_fertility_age::Int
     female_fraction::Float64
-end
-
-
-function load_demographic_data(
-    directory::AbstractString;
-    first_year::Int = 1950,
-    first_fertility_age::Int = 10,
-    female_fraction::Real = 0.485,
-)
-    population = readdlm(
-        joinpath(directory, "population"),
-        Float64,
-    )
-
-    fertility = readdlm(
-        joinpath(directory, "fertility"),
-        Float64,
-    )
-
-    mortality = readdlm(
-        joinpath(directory, "mortality"),
-        Float64,
-    )
-
-    migration = vec(readdlm(
-        joinpath(directory, "migration"),
-        Float64,
-    ))
-
-    nyears = size(population, 2)
-
-    size(fertility, 2) == nyears ||
-        throw(DimensionMismatch("Fertility year count differs"))
-
-    size(mortality, 2) == nyears ||
-        throw(DimensionMismatch("Mortality year count differs"))
-
-    length(migration) == nyears ||
-        throw(DimensionMismatch("Migration year count differs"))
-
-    size(population, 1) >= 96 ||
-        throw(DimensionMismatch(
-            "Population data must contain at least 96 ages"
-        ))
-
-    size(mortality, 1) >= 96 ||
-        throw(DimensionMismatch(
-            "Mortality data must contain at least 96 ages"
-        ))
-
-    0 <= female_fraction <= 1 ||
-        throw(ArgumentError(
-            "female_fraction must lie in [0, 1]"
-        ))
-
-    all(isfinite, population) ||
-        throw(ArgumentError("Nonfinite population data"))
-
-    all(isfinite, fertility) ||
-        throw(ArgumentError("Nonfinite fertility data"))
-
-    all(isfinite, mortality) ||
-        throw(ArgumentError("Nonfinite mortality data"))
-
-    all(isfinite, migration) ||
-        throw(ArgumentError("Nonfinite migration data"))
-
-    all(>=(0), population) ||
-        throw(ArgumentError("Negative population data"))
-
-    all(>=(0), fertility) ||
-        throw(ArgumentError("Negative fertility data"))
-
-    all(>=(0), mortality) ||
-        throw(ArgumentError("Negative mortality data"))
-
-    return DemographicData(
-        population,
-        fertility,
-        mortality,
-        migration,
-        first_year,
-        first_year + nyears - 1,
-        first_fertility_age,
-        Float64(female_fraction),
-    )
 end
 
 

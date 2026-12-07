@@ -3,9 +3,10 @@ module ProcessedData
 
 using CSV
 using DataFrames
+import ..TBKiribatiJulia: DemographicData
 
 export load_surveillance, load_estimates,
-    load_demography, load_contacts
+    load_demography, load_demographic_data, load_contacts
 
 const DEFAULT_ROOT = normpath(
     joinpath(@__DIR__, "..", "..")
@@ -127,6 +128,44 @@ function load_demography(
 end
 
 """
+    load_demographic_data(; root=DEFAULT_ROOT)
+
+Construct the model's demographic inputs from the processed WPP2024 tables.
+Processed population and migration are stored in persons; the existing
+`DemographicData` contract stores both in thousands. Fertility and mortality
+retain their processed rates.
+"""
+function load_demographic_data(; root::AbstractString=DEFAULT_ROOT)
+    population = load_demography(:population; root)
+    fertility = load_demography(:fertility; root)
+    mortality = load_demography(:mortality; root)
+    migration = load_demography(:migration; root)
+
+    years = collect(1950:2100)
+    function matrix(df, value, ages)
+        sort!(df, [:year, :age])
+        df.year == repeat(years; inner=length(ages)) ||
+            throw(ArgumentError("Unexpected processed year ordering"))
+        df.age == repeat(collect(ages); outer=length(years)) ||
+            throw(ArgumentError("Unexpected processed age ordering"))
+        return reshape(Float64.(df[!, value]), length(ages), length(years))
+    end
+
+    pop = matrix(population, :pop, 0:100) ./ 1000
+    fert = matrix(fertility, :asfr, 10:54)
+    mort = matrix(mortality, :mxB, 0:100)
+    sort!(migration, :year)
+    migration.year == years ||
+        throw(ArgumentError("Unexpected processed migration years"))
+    net_migration = Float64.(migration.migration) ./ 1000
+
+    return DemographicData(
+        pop, fert, mort, net_migration,
+        first(years), last(years), 10, 0.485,
+    )
+end
+
+"""
     load_contacts(; variant=:original, root=DEFAULT_ROOT)
 
 Load an unnormalised Prem contact matrix.
@@ -179,4 +218,27 @@ function load_contacts(;
     return C
 end
 
-end # module
+end # module ProcessedData
+
+"""
+    load_demographic_data(root; first_year=1950,
+        first_fertility_age=10, female_fraction=0.485)
+
+Compatibility entry point for workflows that pass a repository root or its
+`data/` directory. Data are read only from `data/processed/demography/`.
+"""
+function load_demographic_data(
+    root_or_data::AbstractString;
+    first_year::Int=1950,
+    first_fertility_age::Int=10,
+    female_fraction::Real=0.485,
+)
+    (first_year, first_fertility_age, Float64(female_fraction)) ==
+        (1950, 10, 0.485) ||
+        throw(ArgumentError(
+            "Processed WPP2024 uses its documented year and fertility conventions"
+        ))
+    path = normpath(abspath(root_or_data))
+    root = basename(path) == "data" ? dirname(path) : path
+    return ProcessedData.load_demographic_data(; root)
+end

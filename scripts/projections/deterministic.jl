@@ -2,14 +2,12 @@ using TBKiribatiJulia
 using Statistics
 using DataFrames
 using Test
-using DelimitedFiles
 
 # ============================================================
 # Configuration
 # ============================================================
 
 ROOT = normpath(joinpath(@__DIR__, "..", ".."))
-DATA_DIR = joinpath(ROOT, "data")
 
 NAGES = 96
 START_YEAR = 2025
@@ -18,65 +16,19 @@ YEARS = collect(START_YEAR:END_YEAR)
 REPORT_YEARS = (2025, 2030, 2040, 2050)
 
 # ============================================================
-# Locate data files
-# ============================================================
-
-demography_dirs = String[]
-presentation_dirs = String[]
-contact_paths = String[]
-
-for (dir, _, files) in walkdir(DATA_DIR)
-
-    if all(f -> f in files,
-        ("population", "fertility", "mortality", "migration"))
-        push!(demography_dirs, dir)
-    end
-
-    if "tb_historical_new_notifications_by_age_and_type.csv" in files
-        push!(presentation_dirs, dir)
-    end
-
-    for file in files
-        if occursin("contact", lowercase(file))
-            path = joinpath(dir, file)
-
-            try
-                load_contact_matrix(path; nages=NAGES)
-                push!(contact_paths, path)
-            catch
-                # Ignore incompatible contact files.
-            end
-        end
-    end
-end
-
-@assert length(demography_dirs) == 1 demography_dirs
-@assert length(presentation_dirs) == 1 presentation_dirs
-@assert length(contact_paths) == 1 contact_paths
-
-DEMOGRAPHY_DIR = only(demography_dirs)
-PRESENTATION_DIR = only(presentation_dirs)
-CONTACT_PATH = only(contact_paths)
-
-println("Demography:   ", DEMOGRAPHY_DIR)
-println("Presentation: ", PRESENTATION_DIR)
-println("Contacts:     ", CONTACT_PATH)
-
-# ============================================================
 # Data and model
 # ============================================================
 
-data = load_demographic_data(DEMOGRAPHY_DIR)
-
-contact = load_contact_matrix(
-    CONTACT_PATH;
+include(joinpath(@__DIR__, "..", "common", "kiribati_setup.jl"))
+setup = setup_kiribati_data(
+    start_year=START_YEAR,
+    end_year=END_YEAR,
+    output_years=START_YEAR:(END_YEAR-1),
     nages=NAGES,
 )
-
-presentation_data = load_kiribati_presentation(
-    PRESENTATION_DIR;
-    nages=NAGES,
-)
+data = setup.demographic_data
+contact = setup.contact
+presentation_data = setup.presentation
 
 model = DoddExtendedTBModel(
     contact,

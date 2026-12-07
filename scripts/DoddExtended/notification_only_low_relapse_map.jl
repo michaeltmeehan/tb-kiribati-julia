@@ -18,15 +18,12 @@ max_iterations = 250
 result_dir = joinpath("results", "DoddExtended", "notification_only_low_relapse_map")
 mkpath(result_dir)
 
-setup = setup_dodd_analysis(
+setup = setup_kiribati_data(
     start_year=start_year,
     end_year=end_year,
     output_years=2013:2024,
 )
-presentation = TB.load_kiribati_presentation(
-    setup.surveillance_dir;
-    years=2007:2012,
-)
+presentation = setup.presentation
 model = TB.DoddExtendedTBModel(
     setup.contact,
     presentation.presentation;

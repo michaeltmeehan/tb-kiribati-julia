@@ -76,6 +76,22 @@ function load_kiribati_presentation(
         path; years=years
     )
 
+    return kiribati_presentation(rows; years, nages)
+end
+
+"""
+    kiribati_presentation(rows; years=2007:2012, nages=96)
+
+Construct the age-specific presentation matrix from already loaded WHO rows.
+"""
+function kiribati_presentation(
+    rows;
+    years=2007:2012,
+    nages::Integer=96,
+)
+    selected_years = Set(Int.(collect(years)))
+    selected_rows = filter(r -> Int(r.year) in selected_years, rows)
+
     categories = Dict(
         "new_sp" => 1,
         "new_sn" => 2,
@@ -84,7 +100,7 @@ function load_kiribati_presentation(
 
     counts = zeros(Int, length(EXTENDED_AGE_LABELS), 3)
 
-    for row in rows
+    for row in selected_rows
         haskey(categories, row.who_category) || continue
 
         group = findfirst(

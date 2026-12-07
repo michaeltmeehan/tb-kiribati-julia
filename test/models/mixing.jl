@@ -2,6 +2,7 @@
 using Test
 using LinearAlgebra
 using TBKiribatiJulia
+using Distributions: median
 
 const TB = TBKiribatiJulia
 
@@ -63,5 +64,31 @@ const TB = TBKiribatiJulia
 
         @test TB.state_layout(dodd).nepi == 6
         @test TB.state_layout(extended).nepi == 13
+    end
+
+    @testset "Recipient by source contact orientation" begin
+        nages = 96
+        contact = ones(nages, nages)
+        contact[17, 21] = 10.0
+        contact[21, 17] = 1.0
+        presentation = repeat(reshape([0.5, 0.3, 0.2], 1, 3), nages, 1)
+        model = TB.DoddExtendedTBModel(contact, presentation)
+        draw = merge(map(median, TB.priors(model)), TB.extended_fixed_parameters())
+        params = TB.make_parameters(model, draw)
+        context = TB.SimulationContext(
+            model, params, nothing, TB.TBWorkspace(nages))
+        layout = TB.state_layout(model)
+        stride = TB.nstates(layout)
+        state = zeros(stride * nages)
+        source_age = 21
+        state[(source_age - 1) * stride + TB.DoddExtendedStates.I1SP] = 1.0
+
+        TB.compute_force_of_infection!(state, context)
+        expected = params.beta * model.contact[:, source_age] .*
+            model.infectiousness[source_age] *
+            params.relative_infectiousness[1]
+
+        @test context.workspace.foi ≈ expected
+        @test context.workspace.foi[17] > context.workspace.foi[21]
     end
 end

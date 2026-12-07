@@ -28,10 +28,9 @@ let
 
     # Reproduce the calibrated model and historical demographic inputs.
     include(joinpath(@__DIR__, "..", "common", "kiribati_setup.jl"))
-    setup = setup_dodd_analysis(
+    setup = setup_kiribati_data(
         start_year=1970, end_year=2026, output_years=2013:2024)
-    presentation = TB.load_kiribati_presentation(
-        setup.surveillance_dir; years=2007:2012)
+    presentation = setup.presentation
     model = TB.DoddExtendedTBModel(
         setup.contact, presentation.presentation; reinfection=true)
 

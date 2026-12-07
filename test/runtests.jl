@@ -16,6 +16,10 @@ using TBKiribatiJulia
         include("models/cohort_wpp_integration.jl")
     end
 
+    @testset "Canonical data interface" begin
+        include("data/surveillance_paths.jl")
+    end
+
     @testset "Model implementations" begin
         include("models/dodd_extended.jl")
         include("models/ragonnet.jl")

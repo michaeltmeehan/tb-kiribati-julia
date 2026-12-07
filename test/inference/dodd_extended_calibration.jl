@@ -11,16 +11,13 @@ include(joinpath(
 @testset "DoddExtended calibration integration" begin
 
     # Shared demographic and surveillance inputs
-    setup = setup_dodd_analysis(
+    setup = setup_kiribati_data(
         start_year=1970,
         end_year=2026,
         output_years=2013:2025,
     )
 
-    presentation = load_kiribati_presentation(
-        setup.surveillance_dir;
-        years=2007:2012,
-    ).presentation
+    presentation = setup.presentation.presentation
 
     model = DoddExtendedTBModel(
         setup.contact,

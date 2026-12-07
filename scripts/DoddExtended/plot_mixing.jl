@@ -1,24 +1,15 @@
 using TBKiribatiJulia
 using CairoMakie
 
-include(joinpath(
-    @__DIR__, "..", "common", "kiribati_paths.jl"
-))
-
 let
     TB = TBKiribatiJulia
 
     root = normpath(joinpath(@__DIR__, "..", ".."))
-    paths = kiribati_data_paths(root)
-
     output_dir = joinpath(root, "results", "mixing")
     mkpath(output_dir)
 
     # Load mixing inputs
-    contact = TB.load_contact_matrix(
-        paths.legacy_contact;
-        nages=96,
-    )
+    contact = TB.ProcessedData.load_contacts(; root)
 
     C = TB.normalise_model_contacts(contact)
     w = TB.adult_infectiousness(size(C, 1))

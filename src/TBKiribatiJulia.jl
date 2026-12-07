@@ -23,6 +23,7 @@ include("models/abstract.jl")
 # ============================================================
 
 include("demography/data.jl")
+include("data/processed.jl")
 include("demography/equilibrium.jl")
 include("demography/projected.jl")
 include("demography/cohort.jl")
@@ -171,7 +172,8 @@ export DoddTBModel, DoddTBParameters, DoddDetection
 export DoddExtendedTBModel, DoddExtendedTBParameters
 export RagonnetTBModel, RagonnetTBParameters
 
-export extended_presentation, load_kiribati_presentation
+export extended_presentation, load_kiribati_presentation,
+    kiribati_presentation
 export extended_fixed_parameters
 
 # Demography
@@ -191,6 +193,7 @@ export DemographicData,
 export age_and_survive!, reconcile_population!
 export demographic_mortality_year
 export load_age_migration, cohort_migration
+export ProcessedData
 
 # Mixing
 export normalise_model_contacts, adult_infectiousness

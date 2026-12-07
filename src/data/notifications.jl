@@ -9,12 +9,17 @@ complete; otherwise use a reported aggregate. Never double-count both.
 """
 function load_notification_observations(path::AbstractString;
     age_labels, years, aggregate_labels=Dict("0-14" => ["0-4", "5-14"]))
+    return load_notification_observations(
+        collect(CSV.File(path)); age_labels, years, aggregate_labels)
+end
+
+function load_notification_observations(rows;
+    age_labels, years, aggregate_labels=Dict("0-14" => ["0-4", "5-14"]))
     labels = String.(age_labels)
     length(unique(labels)) == length(labels) || throw(ArgumentError("Duplicate model age labels"))
     aggregates = Dict(String(k) => String.(v) for (k, v) in pairs(aggregate_labels))
     all(all(in(labels), v) for v in values(aggregates)) ||
         throw(ArgumentError("Aggregate labels must refer to model age groups"))
-    rows = collect(CSV.File(path))
     result = NamedTuple[]
     for year in years
         values_by_label = Dict{String,Int}()

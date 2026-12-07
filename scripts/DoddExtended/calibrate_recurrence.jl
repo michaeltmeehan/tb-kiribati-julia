@@ -15,7 +15,7 @@ const END_YEAR = 2026
 # Build model and load observations
 # ------------------------------------------------------------
 
-setup = setup_dodd_analysis(
+setup = setup_kiribati_data(
     start_year=START_YEAR,
     end_year=END_YEAR,
     output_years=2013:2025,
@@ -24,13 +24,10 @@ setup = setup_dodd_analysis(
 age_breaks = setup.age_breaks
 age_labels = setup.age_labels
 
-presentation_data = load_kiribati_presentation(
-    setup.surveillance_dir;
-    years=2007:2012,
-)
+presentation_data = setup.presentation
 
 model = DoddExtendedTBModel(
-    setup.model.contact,
+    setup.contact,
     presentation_data.presentation;
     reinfection=true,
 )

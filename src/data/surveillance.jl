@@ -2,6 +2,7 @@
 # src/data/surveillance.jl
 
 using CSV
+using DataFrames
 
 # ------------------------------------------------------------
 # Shared utilities
@@ -285,13 +286,16 @@ function load_kiribati_surveillance(
     age_years=2013:2025,
 )
     file(name) = joinpath(data_dir, name)
+    age_notification_source = CSV.read(
+        file("tb_notifications_by_age.csv"), DataFrame)
 
     return (
         age_notifications=load_notification_observations(
-            file("tb_notifications_by_age.csv");
+            eachrow(age_notification_source);
             age_labels,
             years=age_years,
         ),
+        age_notification_source,
         national_notifications=load_annual_counts(
             file("tb_notifications_total.csv"),
         ),

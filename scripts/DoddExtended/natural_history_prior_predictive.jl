@@ -21,14 +21,11 @@ mkpath(OUTDIR)
 # These are NOT disease-onset probabilities.
 const NAGES = 96
 
-const SURVEILLANCE_DIR = joinpath(
-    "data", "processed", "surveillance"
-)
-
-presentation_data = TB.load_kiribati_presentation(
-    SURVEILLANCE_DIR;
-    years=2007:2012,
-    nages=NAGES,
+const ROOT = normpath(joinpath(@__DIR__, "..", ".."))
+presentation_rows = TB.ProcessedData.load_surveillance(
+    :historical_presentation; years=2007:2012, root=ROOT)
+presentation_data = TB.kiribati_presentation(
+    eachrow(presentation_rows); years=2007:2012, nages=NAGES,
 )
 
 Q_observed = presentation_data.presentation
