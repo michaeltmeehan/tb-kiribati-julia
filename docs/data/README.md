@@ -14,6 +14,56 @@ The workflow separates **raw data**, **processed data**, **exploratory analysis*
 
 Processed inputs are reproducible from the raw sources. Model-specific parameterisation, observation likelihoods and epidemiological assumptions are handled separately.
 
+## Authoritative runtime data interface
+
+Maintained DoddExtended workflows load runtime data from `data/processed/` via
+`TBKiribatiJulia.ProcessedData` and `scripts/common/kiribati_setup.jl`. Runtime
+code does not search for files or fall back to older representations.
+
+```julia
+using TBKiribatiJulia
+include("scripts/common/kiribati_setup.jl")
+
+inputs = setup_kiribati_data(
+    start_year=1970,
+    end_year=2026,
+    output_years=2013:2024,
+)
+model = DoddExtendedTBModel(
+    inputs.contact, inputs.presentation.presentation;
+    reinfection=true,
+)
+```
+
+`setup_kiribati_data` loads a single `DemographicData`, the original 96×96
+contact matrix, WHO observations and the 2007–2012 age-specific notification
+presentation rows. It constructs no model or calibration configuration.
+`setup_dodd_analysis` remains a compatibility entry point for classic Dodd
+scripts and adds the classic model; maintained DoddExtended workflows use the
+data-only function.
+
+The public processed loaders are:
+
+- `ProcessedData.load_demographic_data(; root)` — constructs model-ready WPP
+  inputs from the processed demographic tables.
+- `ProcessedData.load_demography(:population | :fertility | :mortality |
+  :migration; root, years)` — returns the processed WPP table.
+- `ProcessedData.load_contacts(; root, variant=:original)` — returns the
+  original contact matrix; `variant=:reciprocal_2023` requests the explicit
+  fixed-2023 sensitivity matrix.
+- `ProcessedData.load_surveillance(dataset; root, years)` and
+  `ProcessedData.load_estimates(dataset; root, years)` — return the named WHO
+  processed table. Likelihood and prediction workflows use the validated
+  observation constructors in `TBKiribatiJulia` through the shared setup.
+
+Paths are anchored at the repository root. Raw sources live under
+`data/raw/{who/2026,wpp2024,prem}`; derived runtime inputs live under
+`data/processed/{surveillance,demography,contacts}`. Processed CSV files are
+the committed, reproducible runtime artifacts. Rebuild them with the scripts
+below and validate with `scripts/data/validate_data.jl`,
+`scripts/data/validate_demography.jl`, and the registered
+`test/data/surveillance_paths.jl` checks.
+
 ## 1. Reproducing the data
 
 Run commands from the repository root.
@@ -49,7 +99,7 @@ include("scripts/data/validate_demography.jl")
 
 Surveillance processing also generates consistency reports under `data/processed/surveillance/validation/`.
 
-Contact processing compares the reconstructed matrix with the legacy input and verifies age-band contact conservation. The reciprocity script checks the corrected matrices across selected population years.
+Contact processing verifies age-band contact conservation and compares the raw-source rebuild with the committed canonical matrix. The reciprocity script checks the correction across selected population years.
 
 ### Explore
 
