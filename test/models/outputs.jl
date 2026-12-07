@@ -88,37 +88,6 @@ const TB = TBKiribatiJulia
         )
     end
 
-    @testset "Dodd selective extraction" begin
-        model = TB.DoddTBModel(
-            ones(2, 2);
-            pulmonary_fraction=0.8,
-        )
-
-        layout = TB.state_layout(model)
-
-        sol = synthetic_solution(
-            layout;
-            counter=TB.CumTreatmentInitiation,
-            increment=8.0,
-        )
-
-        result = TB.model_outputs(
-            model,
-            sol;
-            variables=(:notifications,),
-            years=2023:2024,
-            age_breaks=[0, 2],
-        )
-
-        @test keys(result) ==
-            (:years, :age_breaks, :notifications)
-
-        @test result.notifications ≈
-            reshape([30.0, 60.0], 1, 2)
-
-        @test result.age_breaks == [0, 2]
-    end
-
     @testset "DoddExtended selective extraction" begin
         P = repeat(
             reshape([0.5, 0.3, 0.2], 1, 3),

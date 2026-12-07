@@ -63,102 +63,6 @@ end
     F = OutputDefinitionsFixture
     years = 2023:2024
 
-    @testset "Dodd event definitions" begin
-        model = TB.DoddTBModel(
-            ones(2, 2);
-            pulmonary_fraction=0.8,
-        )
-
-        rates = Dict(
-            TB.CumFastProgression => 2.0,
-            TB.CumSlowProgression => 3.0,
-            TB.CumRelapse => 1.0,
-            TB.CumTreatmentInitiation => 4.0,
-            TB.CumUntreatedTBDeaths => 2.0,
-            TB.CumTreatmentTBDeaths => 1.0,
-        )
-
-        sol = F.solution(
-            model,
-            rates;
-            stocks=Dict(
-                TB.E => 4.0,
-                TB.L => 6.0,
-                TB.I => 8.0,
-                TB.T => 2.0,
-            ),
-        )
-
-        out = TB.model_outputs(
-            model, sol;
-            variables=(
-                :disease_onsets,
-                :treatment_initiations,
-                :tb_deaths,
-                :treatment_deaths,
-                :incidence,
-                :notifications,
-                :mortality,
-                :untreated_active_prevalence,
-                :latent_prevalence,
-                :treatment_prevalence,
-                :active_prevalence,
-            ),
-            years,
-        )
-
-        # Age 1: annual onset increments 6 and 12.
-        # Age 2: annual onset increments 12 and 24.
-        @test out.disease_onsets ≈ [
-            6.0 12.0
-            12.0 24.0
-        ]
-
-        @test out.treatment_initiations ≈ [
-            4.0 8.0
-            8.0 16.0
-        ]
-
-        @test out.tb_deaths ≈ [
-            3.0 6.0
-            6.0 12.0
-        ]
-
-        @test out.treatment_deaths ≈ [
-            1.0 2.0
-            2.0 4.0
-        ]
-
-        # Existing all-form extrapolations remain unchanged.
-        @test out.incidence ≈
-            out.disease_onsets ./ 0.8
-
-        @test out.notifications ≈
-            out.treatment_initiations ./ 0.8
-
-        @test out.mortality ≈
-            out.tb_deaths ./ 0.8
-
-        # Stocks are evaluated at each year's start.
-        @test out.untreated_active_prevalence ≈ [
-            8.0 8.0
-            16.0 16.0
-        ]
-
-        @test out.latent_prevalence ≈ [
-            10.0 10.0
-            20.0 20.0
-        ]
-
-        @test out.treatment_prevalence ≈ [
-            2.0 2.0
-            4.0 4.0
-        ]
-
-        @test out.active_prevalence ==
-            out.untreated_active_prevalence
-    end
-
     @testset "DoddExtended event identities" begin
         DE = TB.DoddExtendedStates
 
@@ -263,12 +167,12 @@ end
     end
 
     @testset "ForwardDiff type preservation" begin
-        model = TB.DoddTBModel(ones(2, 2))
+        model = TB.DoddExtendedTBModel(ones(2, 2), repeat(reshape([0.5, 0.3, 0.2], 1, 3), 2, 1))
 
         rates = Dict(
-            TB.CumFastProgression => 2.0,
-            TB.CumSlowProgression => 3.0,
-            TB.CumRelapse => 1.0,
+            TB.DoddExtendedStates.CumFastProgression => 2.0,
+            TB.DoddExtendedStates.CumSlowProgression => 3.0,
+            TB.DoddExtendedStates.CumRelapse => 1.0,
         )
 
         function prediction(x)

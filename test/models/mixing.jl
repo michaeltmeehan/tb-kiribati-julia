@@ -46,26 +46,6 @@ const TB = TBKiribatiJulia
         ) == [0.0, 0.0, 1.0, 1.0, 1.0]
     end
 
-    @testset "Independent model construction" begin
-        C20 = ones(20, 20)
-        P = repeat(
-            reshape([0.5, 0.3, 0.2], 1, 3),
-            20, 1
-        )
-
-        dodd = TB.DoddTBModel(C20)
-        extended = TB.DoddExtendedTBModel(C20, P)
-
-        @test dodd.contact ≈ extended.contact
-        @test dodd.infectiousness ==
-            extended.infectiousness
-
-        @test !hasproperty(extended, :reference)
-
-        @test TB.state_layout(dodd).nepi == 6
-        @test TB.state_layout(extended).nepi == 13
-    end
-
     @testset "Recipient by source contact orientation" begin
         nages = 96
         contact = ones(nages, nages)

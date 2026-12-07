@@ -1,5 +1,7 @@
 using Test
 using TBKiribatiJulia
+using Distributions: median
+using SciMLBase: successful_retcode
 
 @testset "Growth-only demography" begin
     data = DemographicData(
@@ -37,4 +39,46 @@ using TBKiribatiJulia
 
     @test target_population(growth, 2025) ≈
         get_population(growth, 2026)
+
+    @testset "Three-scenario projection contrast" begin
+        nages = 3
+        contact = ones(nages, nages)
+        presentation = repeat(
+            reshape([0.5, 0.3, 0.2], 1, 3),
+            nages, 1,
+        )
+        model = DoddExtendedTBModel(contact, presentation)
+        params = make_parameters(
+            model,
+            merge(map(median, priors(model)), extended_fixed_parameters()),
+        )
+        initial = initial_state(
+            model,
+            params,
+            ProjectedDemography(data; nages),
+            year=reference_year,
+        )
+
+        projections = project_scenarios(
+            model,
+            params,
+            data;
+            u0=initial,
+            start_year=reference_year,
+            end_year=reference_year + 1,
+            variables=(:population,),
+            abstol=1e-8,
+            reltol=1e-6,
+        )
+
+        @test keys(projections) ==
+            (:fixed, :growth_only, :projected)
+        @test all(
+            scenario -> successful_retcode(scenario.solution),
+            values(projections),
+        )
+        @test projections.fixed.demography isa EquilibriumDemography
+        @test projections.growth_only.demography isa GrowthOnlyDemography
+        @test projections.projected.demography isa ProjectedDemography
+    end
 end

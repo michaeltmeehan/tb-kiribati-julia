@@ -8,7 +8,7 @@ module CohortWPPFixture
 import ..TBKiribatiJulia
 const TB = TBKiribatiJulia
 
-struct PopulationModel <: TB.AbstractTBModel
+struct PopulationModel
     layout::TB.StateLayout
 end
 

@@ -69,50 +69,25 @@ function presentation_matrix()
     )
 end
 
-dodd_model() = TB.DoddTBModel(contact_matrix())
-
 extended_model() = TB.DoddExtendedTBModel(
     contact_matrix(),
     presentation_matrix(),
 )
 
-function draw(beta; extended=false)
-    base = (
-        Lambda0=0.03,
-        beta=beta,
-        psi=0.2,
-        kappa=1.85,
-        epsilon=0.06,
-        epsilon_child=0.2,
-        nu=0.001,
-        omega=0.019,
-        duration=3.0,
-        untreated_cfr=0.4,
-        treatment_cfr=0.03,
-        detection_logitK=0.0,
-        detection_trend=0.0,
-        detection_or_0_4=1.0,
-        detection_or_5_14=1.0,
-    )
-
-    if !extended
-        return base
-    end
-
-    # Remove parameters belonging to the original Dodd
-    # natural-history parameterisation.
-    old_fields = (
-        kappa=base.kappa,
-        epsilon=base.epsilon,
-        epsilon_child=base.epsilon_child,
-        duration=base.duration,
-        untreated_cfr=base.untreated_cfr,
-    )
-
+function draw(beta)
     return merge(
-        Base.structdiff(base, old_fields),
         TB.extended_fixed_parameters(),
         (
+            Lambda0=0.03,
+            beta=beta,
+            psi=0.2,
+            nu=0.001,
+            omega=0.019,
+            treatment_cfr=0.03,
+            detection_logitK=0.0,
+            detection_trend=0.0,
+            detection_or_0_4=1.0,
+            detection_or_5_14=1.0,
             r_SP=2.5,
             early_duration=2.0,
             fast_risk_0=0.45,
@@ -133,9 +108,9 @@ function draw(beta; extended=false)
     )
 end
 
-function initialise(model, demography, beta; extended=false)
+function initialise(model, demography, beta)
     params = TB.make_parameters(
-        model, draw(beta; extended)
+        model, draw(beta)
     )
 
     u0 = TB.initial_state(
@@ -179,20 +154,18 @@ end # module
 
     demography = F.demographic_scenario()
 
-    for (name, model, extended) in (
-        ("Dodd", F.dodd_model(), false),
-        ("DoddExtended", F.extended_model(), true),
+    for (name, model) in (
+        ("DoddExtended", F.extended_model()),
     )
         @testset "$name" begin
             layout = TB.state_layout(model)
 
             @test layout.nages == 96
-            @test layout.nepi == (extended ? 13 : 6)
-            @test layout.ncum == (extended ? 25 : 10)
+            @test layout.nepi == 13
+            @test layout.ncum == 25
 
             params, u0 = F.initialise(
-                model, demography, 3.0;
-                extended,
+                model, demography, 3.0
             )
 
             @test length(u0) ==
@@ -323,8 +296,7 @@ end # module
                 p, initial = F.initialise(
                     model,
                     demography,
-                    beta;
-                    extended,
+                    beta
                 )
 
                 result = TB.simulate(

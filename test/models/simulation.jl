@@ -9,7 +9,7 @@ module SimulationFixture
 import ..TBKiribatiJulia
 const TB = TBKiribatiJulia
 
-struct TestModel <: TB.AbstractTBModel
+struct TestModel
     layout::TB.StateLayout
 end
 

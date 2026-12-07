@@ -29,9 +29,7 @@ include(joinpath(
     @test nrow(burden) == 1 && only(burden.e_inc_num) == 1100
 
     demographic_data = ProcessedData.load_demographic_data(; root)
-    compatible_data = load_demographic_data(joinpath(root, "data"))
     @test size(demographic_data.population) == (101, 151)
-    @test demographic_data.population == compatible_data.population
     @test isapprox(sum(get_population(
         demographic_data, 2023; nages=96)), 133527; atol=1)
     @test demographic_data.first_year == 1950

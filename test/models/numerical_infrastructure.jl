@@ -57,7 +57,8 @@ const TB = TBKiribatiJulia
 
     @testset "SimulationContext" begin
         contact = Matrix{Float64}(I, 4, 4)
-        model = TB.DoddTBModel(contact)
+        presentation = repeat(reshape([0.5, 0.3, 0.2], 1, 3), 4, 1)
+        model = TB.DoddExtendedTBModel(contact, presentation)
 
         for T in (Float32, Float64, BigFloat)
             workspace = TB.TBWorkspace(T, 4)

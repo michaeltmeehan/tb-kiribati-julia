@@ -11,7 +11,7 @@ using Distributions: LogNormal
 
 const TB = TBKiribatiJulia
 
-struct TestModel <: TB.AbstractTBModel
+struct TestModel
     layout::TB.StateLayout
 end
 

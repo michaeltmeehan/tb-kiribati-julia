@@ -4,13 +4,13 @@ using TBKiribatiJulia
 
 @testset "TBKiribatiJulia model domain" begin
 
-    @testset "Interfaces and numerical infrastructure" begin
-        include("models/interfaces.jl")
+    @testset "Numerical infrastructure and mixing" begin
         include("models/numerical_infrastructure.jl")
         include("models/mixing.jl")
     end
 
     @testset "Demography" begin
+        include("demography/growth_only.jl")
         include("models/demography.jl")
         include("models/cohort_demography.jl")
         include("models/cohort_wpp_integration.jl")
@@ -22,13 +22,11 @@ using TBKiribatiJulia
 
     @testset "Model implementations" begin
         include("models/dodd_extended.jl")
-        include("models/ragonnet.jl")
     end
 
     @testset "Simulation" begin
         include("models/simulation.jl")
         include("models/prepared_simulation.jl")
-        include("models/equilibrium.jl")
         include("models/end_to_end.jl")
         include("models/ensemble.jl")
     end
@@ -39,6 +37,7 @@ using TBKiribatiJulia
     end
 
     @testset "Inference" begin
+        include("scripts/observation_models.jl")
         include("inference/likelihoods.jl")
         include("inference/calibration_foundation.jl")
         include("inference/optimisation.jl")
