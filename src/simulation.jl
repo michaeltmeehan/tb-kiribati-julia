@@ -1,7 +1,7 @@
 
 using OrdinaryDiffEq
 using DiffEqCallbacks: PresetTimeCallback
-using SciMLBase: ODEProblem, solve, remake, u_modified!
+using SciMLBase: ODEProblem, solve, remake, derivative_discontinuity!
 using ADTypes
 
 # ------------------------------------------------------------
@@ -130,7 +130,7 @@ function prepare_simulation(
             previous_year,
         )
 
-        u_modified!(integrator, true)
+        derivative_discontinuity!(integrator, true)
         return nothing
     end
 

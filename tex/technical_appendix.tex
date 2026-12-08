@@ -16,21 +16,13 @@
 
 \title{Technical Appendix: Age-structured Tuberculosis Transmission Model for Kiribati}
 \author{Methods reconstructed from the \repo\ codebase}
-\date{Code audit: 28 September 2026}
+\date{Code audit: 8 December 2026}
 
 \begin{document}
 \maketitle
 
-\begin{center}
-\fbox{\parbox{0.9\textwidth}{\textbf{Historical document.} This appendix
-describes an earlier implementation and predates the DoddExtended-only
-codebase. References to ten-state models and epidemiological burn-in do not
-describe the current implementation. Review and update the scientific claims
-before using this appendix as current methods documentation.}}
-\end{center}
-
 \begin{abstract}
-This appendix documents the mathematical and computational methods implemented in the \repo\ Julia codebase. The description was reconstructed directly from the active package source and analysis scripts on the \code{main} branch and then cross-checked against the implementation. The model is a deterministic, age-structured tuberculosis (TB) transmission model with 96 single-year age classes, ten epidemiological states, seven cumulative event counters, annual discrete demographic updates, equilibrium and time-varying demographic regimes, and likelihood-based calibration to age-specific notifications and WHO incidence estimates. Where the implementation contains choices that are easy to overlook---for example, exclusion of infectious sources younger than 15 years from the force of infection, inclusion of relapse in the primary incidence summaries, and exact annual reconciliation to externally supplied age-specific population targets---these are stated explicitly. A final audit section records implementation inconsistencies or reproducibility issues that should be resolved before this appendix is treated as a frozen methods specification.
+This appendix summarises the maintained DoddExtended implementation in the consolidated repository. It was checked against source on branch \code{refactor/consolidation}, 8 December 2026. It describes thirteen living epidemiological states, cumulative event counters, annual demographic callbacks, cohort-based historical initialisation, MAP/MLE and MCMC calibration, observation models, and paired demographic scenarios. It is a code description; scientific interpretation and publication wording require author review.
 \end{abstract}
 
 \tableofcontents
@@ -38,13 +30,9 @@ This appendix documents the mathematical and computational methods implemented i
 
 \section{Scope and code basis}
 
-The model is implemented as a Julia package, with the active package module loading \code{demography.jl}, \code{parameters.jl}, \code{model.jl}, \code{equilibrium\_demography.jl}, \code{simulation.jl}, \code{incidence.jl}, \code{summary.jl}, \code{calibration.jl}, and \code{comparison.jl}. Analysis scripts provide deterministic and Bayesian calibration workflows, prior-predictive checks, and demographic scenario comparisons. The equations below describe the code as implemented rather than an idealised or literature-standard TB model.
+The package module loads the data interface, demography, model, parameters, dynamics, initialisation, simulation, output extraction, projections, observations, calibration and predictive code in \code{src/}. Analysis entry points are under \code{scripts/}. The equations below describe implemented calculations and do not imply that every modelling choice has been scientifically validated.
 
-The audit was performed against the public \code{main} branch at
-\begin{center}
-\url{https://github.com/michaeltmeehan/tb-kiribati-julia}
-\end{center}
-on 28 September 2026. Because the repository is under active development, this appendix should be versioned with the code for any eventual analysis or manuscript release.
+The maintained inference configuration and processed data are documented in \code{scripts/common/} and \code{docs/data/}. The historical phase reports record provenance and verification.
 
 \section{Population and state space}
 
@@ -56,47 +44,39 @@ a\in\{0,1,\ldots,95\},
 \]
 where classes $0$--$94$ correspond to one-year intervals $[a,a+1)$ and the final class represents ages $95+$.
 
-For each age class, the model tracks ten epidemiological states. We use the following notation, chosen to map one-to-one onto the code constants.
+For each age class, the model tracks thirteen living epidemiological states: susceptible; early and late latent infection with or without prior treatment; new and recurrent active disease by presentation; treatment; and recovery.
 
 \begin{longtable}{>{\raggedright\arraybackslash}p{0.15\textwidth}>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.53\textwidth}}
 \toprule
 Symbol & Code state & Interpretation \\
 \midrule
-$S_a$ & \code{MtbNaive} & Mycobacterium tuberculosis-naive population \\
-$K_a$ & \code{Contained} & Infection contained \\
-$C_a$ & \code{Cleared} & Cleared infection \\
-$R_a$ & \code{Recovered} & Recovered from active disease or treatment \\
-$E_a$ & \code{Incipient} & Incipient infection / pre-active state \\
-$U_a$ & \code{SubClinLow} & Subclinical, lower infectiousness \\
-$V_a$ & \code{SubClinInf} & Subclinical, higher infectiousness \\
-$D_a$ & \code{ClinLow} & Clinical disease, lower infectiousness \\
-$I_a$ & \code{ClinInf} & Clinical disease, higher infectiousness \\
-$T_a$ & \code{Treatment} & On treatment \\
+$S_a$ & \code{S} & Susceptible \\
+$E_{0a},E_{1a}$ & \code{E0,E1} & Early latent infection, without/with prior treatment \\
+$L_{0a},L_{1a}$ & \code{L0,L1} & Late latent infection, without/with prior treatment \\
+$I_{0ak}$ & \code{I0SP:I0EP} & New active disease by presentation $k$ \\
+$I_{1ak}$ & \code{I1SP:I1EP} & Recurrent active disease by presentation $k$ \\
+$T_a$ & \code{T} & On treatment \\
+$R_a$ & \code{R} & Completed treatment; subject to relapse and reinfection \\
 \bottomrule
 \end{longtable}
 
-The epidemiological population in age class $a$ is therefore
+Presentation $k$ is smear-positive, smear-negative or extrapulmonary. The living population in age class $a$ is
 \begin{equation}
-N_a=S_a+K_a+C_a+R_a+E_a+U_a+V_a+D_a+I_a+T_a.
+N_a=S_a+E_{0a}+E_{1a}+L_{0a}+L_{1a}+T_a+R_a+\sum_k(I_{0ak}+I_{1ak}).
 \label{eq:agepop}
 \end{equation}
 
-Seven additional state variables per age class accumulate event flows within each simulation year: infection of naive/cleared/recovered individuals, reinfection of contained individuals, progression to active TB, treatment initiation, treatment completion, relapse, and TB death. These counters are reset to zero at each annual demographic callback.
+Twenty-five additional counters per age class track primary infection, reinfection, fast and slow progression, relapse, treatment initiation and completion, untreated and treatment deaths, self-cure, new and recurrent notifications by presentation, onset by presentation, untreated deaths by presentation, and self-cure by presentation. They accumulate within a simulation year and reset at the annual callback.
 
-\subsection{Initial epidemiological state}
+\subsection{Cohort-based initial epidemiological state}
 
-The convenience initialisation routine \code{seeded\_initial\_state} allocates, by default, 99\% of every age class to $S_a$ and 1\% to $I_a$, with all other epidemiological states zero:
-\begin{align}
-S_a(0)&=0.99N_a(0),\\
-I_a(0)&=0.01N_a(0).
-\end{align}
-This artificial seed is not intended to represent the projection start directly. The principal workflows first run a long equilibrium-demography burn-in and use its terminal state as the epidemiological initial condition for subsequent analyses.
+At the 1970 start, each age-specific cohort is generated from a susceptible birth cohort using the age-specific continuous-time transition generator $Q_a$. The generator includes primary infection at hazard $\Lambda_0$, containment $\kappa_a$, fast progression $\epsilon_a$ split by presentation, slow progression $\nu$, detection, self-cure, TB death, treatment completion and treatment death. Cohort probabilities are propagated by uniformisation, equivalent to applying $\exp(Q_a\Delta t)$ to the cohort vector. The surviving living states are scaled to the WPP population for that age. This produces the 1970 epidemiological state directly; it is not an equilibrium burn-in and does not seed a fixed proportion into active TB.
 
 \section{Age-specific mixing and force of infection}
 
 \subsection{Contact matrix}
 
-The runtime model reads a fixed $96\times 96$ contact matrix $\mathbf{C}$ from \code{data/contact}. The force-of-infection implementation uses the orientation
+The runtime model reads a fixed $96\times 96$ contact matrix $\mathbf{C}$ from processed contact data. The force-of-infection implementation uses the orientation
 \[
 C_{aj}=\text{contact contribution from source age }j\text{ to recipient age }a.
 \]
@@ -104,26 +84,14 @@ Existing contact regression tests compare the stored 96-age matrix to a referenc
 
 \subsection{Infectious prevalence by source age}
 
-Only four disease states contribute to infectiousness. Their relative infectiousness weights are
+The six active states contribute to infectiousness. Presentation weights are $q_{SP}=1$, $q_{SN}$ as configured by smear-negative relative infectiousness, and $q_{EP}=0$. Weighted infectious prevalence at age $j$ is
 \begin{equation}
-\mathbf{w}=(w_U,w_V,w_D,w_I),
-\end{equation}
-with default values
-\begin{equation}
-(0.2,0.5,0.4,1.0).
-\end{equation}
-
-For a source age $j\ge 15$, the weighted infectious prevalence is
-\begin{equation}
-q_j=\frac{w_UU_j+w_VV_j+w_DD_j+w_II_j}{N_j}.
+q_j=g_j\frac{(I_{0j,SP}+I_{1j,SP})+q_{SN}(I_{0j,SN}+I_{1j,SN})}{N_j},
 \label{eq:q}
 \end{equation}
-For source ages younger than 15 years the implementation sets
-\begin{equation}
-q_j=0,\qquad j<15,
-\label{eq:childsource}
-\end{equation}
-regardless of the numbers occupying infectious disease states. Thus children may acquire and progress through TB states but do not contribute to transmission in the current code.
+where $g_j$ is the model age-specific infectiousness multiplier.
+
+The age multiplier is zero below 15 and one from age 15 onward, so children do not contribute infectious sources.
 
 \subsection{Force of infection}
 
@@ -134,135 +102,41 @@ The age-specific force of infection is
 \end{equation}
 where $\beta$ is the transmission-intensity parameter.
 
-Four states are susceptible to new infection or reinfection: $S$, $K$, $C$, and $R$. Their infection flows are
+Primary infection occurs in $S_a$ at rate $\lambda_aS_a$. Reinfection occurs in late-latent $L_{0a}$, $L_{1a}$ and recovered $R_a$ at rate $\psi\lambda_a$ times the corresponding state. The early-latent states represent the prior-treatment history used to distinguish recurrent from new active disease.
+
+\section{DoddExtended natural history}
+
+Let $h_a=\lambda_a$ be primary infection pressure. Primary infection and fast progression are
 \begin{align}
-F^S_a &= \lambda_a s^S_a S_a,\\
-F^K_a &= \lambda_a s^K_a K_a,\\
-F^C_a &= \lambda_a s^C_a C_a,\\
-F^R_a &= \lambda_a s^R_a R_a.
+F_a&=h_aS_a,& P_{0a}&=\epsilon_aE_{0a},& P_{1a}&=\epsilon_aE_{1a}.
 \end{align}
-The current parameter constructor sets
-\begin{equation}
-s^S_a=1,\qquad s^K_a=0.2,\qquad s^C_a=s^R_a=1
-\end{equation}
-for all ages. Consequently, prior containment reduces susceptibility to reinfection, whereas cleared and recovered individuals have the same susceptibility as M.~tuberculosis-naive individuals.
+Six fast-progression risks are mapped to ages 0, 1, 2--4, 5--9, 10--14 and 15+. For risk $r_a$ and early-stage mean duration $d_E$, the implementation uses $\epsilon_a=r_a/d_E$ and $\kappa_a=(1-r_a)/d_E$; $\kappa$ moves early-latent to late-latent infection. Slow progression is $Q_{0a}=\nu L_{0a}$ and $Q_{1a}=\nu L_{1a}$. Reinfection is $J_{0a}=\psi\lambda_aL_{0a}$, $J_{1a}=\psi\lambda_aL_{1a}$ and $J_{Ra}=\psi\lambda_aR_a$. Relapse is $W_a=\omega R_a$.
 
-\section{TB natural-history model}
-
-\subsection{Transition flows}
-
-To state the ODEs compactly, define the following age-specific flows. Containment, clearance, and breakdown are
+For presentation $k\in\{SP,SN,EP\}$, onset is distributed using age-specific presentation probabilities $p^{f}_{ak}$ for fast progression, $p^{s}_{ak}$ for slow progression, and $p^{r}_{ak}$ for relapse:
 \begin{align}
-H_a &= \kappa_aE_a,\\
-G_a &= \gamma_KK_a,\\
-B_a &= \rho_KK_a.
+O_{0ak}&=p^f_{ak}P_{0a}+p^s_{ak}Q_{0a},\\
+O_{1ak}&=p^f_{ak}P_{1a}+p^s_{ak}Q_{1a}+p^r_{ak}W_a.
 \end{align}
-The incipient state progresses to lower- and higher-infectiousness subclinical disease at
+At year $t$, detection probability is $d(t)=0.9\operatorname{logistic}(\operatorname{logit}K+\text{trend}\,(t-2019))$. For presentation-specific detection multiplier $r_k$ and age multiplier $c_a$, the detection hazard is $D_{ak}=r_kc_a\{d(t)/(1-d(t))\}$; untreated self-cure and TB mortality hazards are $\gamma_{ak}$ and $\mu_{ak}$. Treatment initiation is $X_{iak}=D_{ak}I_{iak}$; untreated deaths and self-cure are $\mu_{ak}I_{iak}$ and $\gamma_{ak}I_{iak}$. Treatment exits at rate $2$ per year, with fraction $q$ assigned to treatment death and $1-q$ to treatment completion/recovery.
+
+Between demographic callbacks, for each age,
 \begin{align}
-P^U_a &=(1-p_I)\alpha_aE_a,\\
-P^V_a &=p_I\alpha_aE_a,
+\dot S_a&=-F_a,\\
+\dot E_{0a}&=F_a+J_{0a}-\kappa_aE_{0a}-P_{0a},&
+\dot E_{1a}&=J_{1a}+J_{Ra}-\kappa_aE_{1a}-P_{1a},\\
+\dot L_{0a}&=\kappa_aE_{0a}+\mathrm{cure}_{0a}-J_{0a}-Q_{0a},&
+\dot L_{1a}&=\kappa_aE_{1a}+\mathrm{cure}_{1a}-J_{1a}-Q_{1a},\\
+\dot I_{iak}&=O_{iak}-X_{iak}-\gamma_{ak}I_{iak}-\mu_{ak}I_{iak},\\
+\dot T_a&=\sum_{i,k}X_{iak}-2T_a,&
+\dot R_a&=(1-q)2T_a-W_a-J_{Ra},
 \end{align}
-where $p_I$ is the fraction entering the higher-infectiousness subclinical state and $\alpha_a$ is age-specific progression.
+where $\mathrm{cure}_{ia}=\sum_k\gamma_{ak}I_{iak}$. These flows follow \code{src/dynamics.jl}. Disease states are not split into clinical/subclinical stages in the maintained model.
 
-Subclinical-to-clinical progression and clinical-to-subclinical regression are
-\begin{align}
-Q^U_a&=\gamma_cU_a,& Q^V_a&=\gamma_cV_a,\\
-Z^D_a&=\rho_cD_a,& Z^I_a&=\rho_cI_a.
-\end{align}
-Transitions between lower and higher infectiousness are
-\begin{align}
-J^U_a&=\eta_+U_a,& J^D_a&=\eta_+D_a,\\
-J^V_a&=\eta_-V_a,& J^I_a&=\eta_-I_a.
-\end{align}
-Spontaneous recovery from subclinical disease is
-\begin{equation}
-A^U_a=\omega U_a,\qquad A^V_a=\omega V_a.
-\end{equation}
-
-Detection sends subclinical and clinical disease states to treatment at
-\begin{align}
-X^U_a&=r_{\mathrm{sub}}\delta U_a,&
-X^V_a&=r_{\mathrm{sub}}\delta V_a,\\
-X^D_a&=\delta D_a,&
-X^I_a&=\delta I_a,
-\end{align}
-where $r_{\mathrm{sub}}$ is detection in subclinical disease relative to clinical disease.
-
-Treatment exits are
-\begin{align}
-Y^R_a&=\tau_R T_a,\\
-Y^L_a&=\tau_L T_a,\\
-Y^M_a&=\tau_M T_a,
-\end{align}
-corresponding to treatment completion/recovery, relapse, and treatment-associated death. Clinical TB mortality outside treatment is
-\begin{equation}
-M^D_a=\mu_DD_a,\qquad M^I_a=\mu_II_a.
-\end{equation}
-
-\subsection{Compartmental differential equations}
-
-Between annual demographic updates, age is fixed and the epidemiological state follows
-\begin{align}
-\dot S_a &= -F^S_a,\\
-\dot K_a &= H_a-G_a-B_a-F^K_a,\\
-\dot C_a &= G_a-F^C_a,\\
-\dot R_a &= A^U_a+A^V_a+Y^R_a-F^R_a,\\
-\dot E_a &= F^S_a+F^K_a+F^C_a+F^R_a-H_a-P^U_a-P^V_a+B_a,\\
-\dot U_a &= P^U_a+Z^D_a+J^V_a+Y^L_a-Q^U_a-J^U_a-A^U_a-X^U_a,\\
-\dot V_a &= P^V_a+Z^I_a+J^U_a-Q^V_a-J^V_a-A^V_a-X^V_a,\\
-\dot D_a &= Q^U_a+J^I_a-Z^D_a-J^D_a-X^D_a-M^D_a,\\
-\dot I_a &= Q^V_a+J^D_a-Z^I_a-J^I_a-X^I_a-M^I_a,\\
-\dot T_a &= X^U_a+X^V_a+X^D_a+X^I_a-Y^R_a-Y^L_a-Y^M_a.
-\label{eq:odes}
-\end{align}
-Every term above maps directly to a flow in \code{tb\_rhs!}. In particular, relapse returns from treatment to the lower-infectiousness subclinical state $U_a$, not directly to either clinical state.
-
-\subsection{Age-dependent rates}
-
-The current parameter constructor uses two broad age bands for containment,
-\begin{equation}
-\kappa_a=\begin{cases}
-\kappa_{<15}, & a<15,\\
-\kappa_{\ge15}, & a\ge15,
-\end{cases}
-\end{equation}
-and four for progression,
-\begin{equation}
-\alpha_a=\begin{cases}
-\alpha_{0-4},&a<5,\\
-\alpha_{5-14},&5\le a<15,\\
-\alpha_{15-64},&15\le a<65,\\
-\alpha_{65+},&a\ge65.
-\end{cases}
-\label{eq:progressionage}
-\end{equation}
-
-\subsection{Treatment parameterisation}
-
-If explicit treatment-exit rates are not supplied, the total treatment exit rate is
-\begin{equation}
-\tau=\frac{1}{d_T},
-\end{equation}
-where $d_T$ is the mean treatment period. With treatment success probability $p_T$ and proportion $p_M$ of unsuccessful treatment exits assigned to death,
-\begin{align}
-\tau_R &=p_T\tau,\\
-\tau_M &=(1-p_T)p_M\tau,\\
-\tau_L &=(1-p_T)(1-p_M)\tau.
-\end{align}
-The package defaults are $d_T=0.5$ years and $p_T=0.8$. TB mortality parameters are zero by default and must be activated explicitly. The demographic comparison script currently uses $p_M=0.4$, $\mu_D=0.025$ y$^{-1}$, and $\mu_I=0.4$ y$^{-1}$.
+The three presentation-specific adult self-cure hazards are $\gamma_{SP}$ and $\gamma_{SN}$ from their parameters and $\gamma_{EP}=(1-c_{EP})/d_{EP}$. Adult untreated mortality hazards are $\mu_{SP}$, $\mu_{SN}$ and $\mu_{EP}=c_{EP}/d_{EP}$. Child mortality multipliers for ages 0--4 and 5--14 scale these hazards; self-cure hazards are otherwise age-constant. Treatment CFR $q$ is supplied by the shared configuration and treatment-death cohort posterior. The six MAP parameters are listed in the calibration section; all other values are fixed by that configuration.
 
 \section{Cumulative event counters and reported outcomes}
 
-For each age $a$, the code integrates seven cumulative counters between annual resets. Their derivatives are
-\begin{align}
-\dot C^{\mathrm{inf,other}}_a &=F^S_a+F^C_a+F^R_a,\\
-\dot C^{\mathrm{inf,contained}}_a &=F^K_a,\\
-\dot C^{\mathrm{prog}}_a &=P^U_a+P^V_a,\\
-\dot C^{\mathrm{tx,start}}_a &=X^U_a+X^V_a+X^D_a+X^I_a,\\
-\dot C^{\mathrm{tx,complete}}_a &=Y^R_a,\\
-\dot C^{\mathrm{relapse}}_a &=Y^L_a,\\
-\dot C^{\mathrm{death}}_a &=M^D_a+M^I_a+Y^M_a.
-\end{align}
+Twenty-five annual counters are accumulated by the ODE and reset by the annual callback. Counters record the flow events listed in the state-space section, partitioning new/recurrent notifications, disease onset, untreated deaths and self-cure by presentation.
 
 The principal annual incidence extractor defines age-specific incident TB events as
 \begin{equation}
@@ -283,70 +157,27 @@ I(t)&=10^5\frac{\sum_a\mathcal I_a(t)}{\sum_aN_a(t^-)},\\
 D(t)&=10^5\frac{\sum_a\mathcal D_a(t)}{\sum_aN_a(t^-)}.
 \end{align}
 
-A separate helper, \code{annual\_incidence\_per\_100k}, uses only $C^{\mathrm{prog}}$ and therefore excludes relapse. This differs from \code{simulation\_summary} and from the calibration pathway; the latter two provide the operative incidence definition for the project analyses described here.
+The annual outputs use post-callback living stocks for population, prevalence and rates' denominator, and event counter increments from the preceding year. The projection summaries then add annual incidence, notifications and deaths across years to form cumulative outputs.
 
 \section{Demographic model}
 
 Demographic change is not included continuously in the epidemiological ODEs. Instead, it is applied as a discrete callback once per integer year. Two demographic regimes are implemented.
 
-\subsection{Dynamic demography}
+\subsection{Annual demographic operator}
 
-The dynamic update uses preprocessed time-varying population, fertility, mortality, and migration inputs covering 1950--2100. Requests outside this interval are currently clamped to the nearest endpoint year.
-
-For age $a$, let $m_a(t)$ denote the annual mortality rate. Annual survival is implemented as
+For the maintained fixed, growth-only and projected scenarios, demographic change is applied once per integer year. Each living compartment first receives age-specific background survival $s_a(t)=\exp[-m_a(t)]$, then ages into the next single-year class (with the open 95+ group retaining its members). The surviving, aged state is reconciled by age to the scenario target $N_a^*(t+1)$:
 \begin{equation}
-s_a(t)=\exp[-m_a(t)].
-\label{eq:demogsurvival}
-\end{equation}
-The same survival multiplier is applied proportionally to every epidemiological state within the age group.
-
-Fertility is defined for ages 10--54. If $f_a^{\mathrm{raw}}(t)$ is the stored fertility rate, the model applies a fixed female fraction of 0.485,
-\begin{equation}
-f_a(t)=0.485f_a^{\mathrm{raw}}(t),
-\end{equation}
-and computes newborns before the demographic mortality and migration updates as
-\begin{equation}
-B(t)=\sum_{a=0}^{95}f_a(t)N_a(t^-).
-\label{eq:births}
-\end{equation}
-
-The stored migration input is a scalar annual net flow, converted to persons by multiplication by $10^3$. After mortality, this flow is distributed proportionally across all age--epidemiological cells. If $M(t)$ is the net flow and $N^{s}(t)$ the total post-survival population, each cell is multiplied by
-\begin{equation}
-1+\frac{M(t)}{N^{s}(t)}.
-\label{eq:migration}
-\end{equation}
-This operation preserves the age and epidemiological composition immediately before ageing.
-
-Ageing is then applied discretely. Ages 1--94 receive the complete immediately younger cohort, while the 95+ class retains its existing members and also receives age 94. Age 0 is cleared and populated with $B(t)$ newborns, all assigned to $S_0$.
-
-Finally, and critically, the implementation reconciles every age class exactly to the externally supplied target population $N_a^*(t)$ for that calendar year. If $\widetilde N_a(t)$ denotes the age-class total after survival, migration, ageing, and births, each epidemiological state in age $a$ is multiplied by
-\begin{equation}
-r_a(t)=\frac{N_a^*(t)}{\widetilde N_a(t)}.
+\widetilde N_a(t+1)=\sum_c\widetilde X_{ac}(t+1),\qquad
+X_{ac}(t+1)=\widetilde X_{ac}(t+1)\frac{N_a^*(t+1)}{\widetilde N_a(t+1)}.
 \label{eq:reconcile}
 \end{equation}
-If an age class is empty but its target is positive, the target population is placed in the naive state. Consequently, the dynamic model reproduces the external age-specific population projection exactly at each annual update; fertility, mortality, and scalar migration determine the pre-reconciliation transition and within-age epidemiological composition, while the final age totals are imposed by $N_a^*(t)$.
+If the aged class is empty but its target is positive, its target is assigned to susceptible. The maintained scenario callback does not explicitly simulate births or migration; their net population effect enters through the supplied target. The separate \code{CohortDemography} utility simulates fertility, mortality, ageing and migration without future WPP reconciliation and is not the demographic operator used in the maintained three-scenario projections.
 
-\subsection{Equilibrium demography}
-
-The equilibrium regime fixes the demographic target at the 2025 age distribution,
-\begin{equation}
-N_a^*=N_a^{\mathrm{WPP}}(2025).
-\end{equation}
-Age-specific 2025 mortality rates are converted to annual survival using Eq.~\eqref{eq:demogsurvival}. The age-0 target population is used directly as the annual newborn count. A balancing migration vector is precomputed so that, after survival and ageing, each age class can be restored to the 2025 target. For ages 1--94,
-\begin{equation}
-M_a^*=N_a^*-s_{a-1}N_{a-1}^*,
-\end{equation}
-and for the open 95+ class,
-\begin{equation}
-M_{95+}^*=N_{95+}^*-s_{95+}N_{95+}^*-s_{94}N_{94}^*.
-\end{equation}
-The balancing flow is applied proportionally within each age class, newborns are placed in $S_0$, and the same final age-specific reconciliation in Eq.~\eqref{eq:reconcile} restores the 2025 target exactly.
-
-This regime is therefore a discrete annual demographic operator that preserves a fixed 2025 age structure, rather than a continuous demographic equilibrium derived solely from fertility and mortality rates.
+The fixed scenario uses WPP age population and mortality at its reference year. Growth-only demography scales the fixed reference age distribution to the time-varying national population total and holds background mortality at its reference year. Projected demography uses annual WPP age-specific population targets and calendar-year background mortality. WPP inputs cover 1950--2100; accessors clamp requests to available endpoints.
 
 \subsection{Annual callback order}
 
-For either demographic regime, the annual callback executes in the order
+For the selected demographic scenario, the annual callback executes in the order
 \begin{enumerate}[label=(\roman*)]
 \item apply the selected demographic update; then
 \item reset all cumulative event counters to zero.
@@ -355,181 +186,92 @@ Annual incidence and death outputs are deliberately evaluated at the left limit 
 
 \section{Numerical solution}
 
-The continuous epidemiological dynamics are constructed as an \code{ODEProblem} and solved using \code{Vern7()} by default. The demographic changes are implemented with \code{PresetTimeCallback} at integer years. Unless explicitly supplied, callback times begin at the first integer year strictly after the start of the simulation and continue through the final integer year.
+The continuous dynamics are solved with the solver passed by the workflow. The shared calibration and projection configuration uses \code{Tsit5()}, absolute tolerance $10^{-8}$ and relative tolerance $10^{-6}$. Integer-year updates use \code{PresetTimeCallback}; by default an update occurs after each completed year. The callback applies demography and resets within-year counters.
 
-The core calibration simulations run from 1800 to 2024 under equilibrium demography, with yearly output, and use only the final annual incidence vector after the long burn-in. The demographic comparison uses a common equilibrium-demography burn-in from 1800 to 2025, followed by paired projections from 2025 to 2100.
+The authoritative MAP simulation covers 1970--2026 for calibration. Calibrated demographic projections construct an initial state in 1970, simulate through the 2024--2025 callback, verify its age populations against WPP 2025, and then project 2025--2050. This historical simulation is part of initialisation and does not use an equilibrium-demography epidemiological burn-in.
 
 \section{Calibration targets and model prediction}
 
 \subsection{Parameters varied in calibration}
 
-The current calibration varies five parameters,
+The maintained calibration estimates six free parameters,
 \begin{equation}
-\theta=(\beta,\alpha_{0-4},\alpha_{5-14},\alpha_{15-64},\alpha_{65+}).
+\theta=(\beta,\Lambda_0,\nu,\omega,\operatorname{logit}K,r_{SP}).
 \end{equation}
-The infectiousness weights are fixed at $(0.2,0.5,0.4,1.0)$. All other parameters take the defaults from \code{make\_parameters}; in particular, TB mortality is zero in the calibration unless explicitly changed outside the audited scripts.
-
-The model is run under equilibrium demography from 1800 to 2024. Let
-\begin{equation}
-\mathbf z(\theta)=(z_1,\ldots,z_8)
-\end{equation}
-denote the final model-predicted annual incident case counts aggregated into
-\[
-0\!\! -\!\!4,\ 5\!\! -\!\!14,\ 15\!\! -\!\!24,\ 25\!\! -\!\!34,\ 35\!\! -\!\!44,\ 45\!\! -\!\!54,\ 55\!\! -\!\!64,\ 65+.
-\]
-Because \code{raw\_annual\_incidence\_by\_age} is used, $\mathbf z$ includes both first progression to active TB and relapse as defined in Eq.~\eqref{eq:incidence}.
-
-The corresponding total rate is
-\begin{equation}
-r(\theta)=10^5\frac{\sum_g z_g(\theta)}{\sum_aN_a^{2025}}.
-\label{eq:modelrate}
-\end{equation}
-The 2025 equilibrium population is used as the denominator even though the terminal calibration time is 2024; under the equilibrium demographic regime this is also the imposed age structure throughout the burn-in.
+All other epidemiological parameters are fixed by the shared configuration, including presentation probabilities, natural-history hazards and treatment CFR. Priors for free and fixed parameters are defined in the package and analysis setup.
 
 \subsection{Calibration years}
 
-Calibration years are the sorted intersection of years available in the age-specific notification data and the WHO incidence data. The code comments identify the notification series as beginning in 2013, and the WHO incidence likelihood is intentionally restricted to the same era. The equilibrium model prediction $\mathbf z(\theta)$ and $r(\theta)$ are common across all these years; observed years are therefore treated as repeated observations of a single equilibrium process rather than as a time-varying epidemic trajectory.
+The model is simulated over the historical interval. Age notification observations cover 2013--2024; national notifications extend through 2025; recurrence covers 1996--2024; site notifications cover 1970--2025; and treatment death cohorts cover 2012--2023. The annual epidemiological trajectory, rather than a single equilibrium state, supplies predictions for these observations.
 
 \section{Notification age-composition likelihood}
 
-The notification likelihood uses annual case counts to constrain the age distribution of true incidence, not its absolute scale.
-
-For year $t$, let $\mathbf y_t=(y_{t1},\ldots,y_{tK_t})$ be the observed counts in the available notification categories and let $\mathbf D_t$ be the design matrix that maps the eight model age groups onto those categories. Separate 0--4 and 5--14 rows are used when both are available; otherwise a single 0--14 row combines the first two model groups. Adult age groups are mapped directly when observed.
-
-Relative detection multipliers enter through the design matrix. The current code sets both the 0--4-to-adult and 5--14-to-adult detection ratios to 1, with all adult ratios also 1. Thus, at present, relative notification weights reduce to the model-predicted age-specific incidence counts (apart from category aggregation).
-
-Define
+Let $y_{tg}$ denote the reported notification count in age group $g$ and year $t$, and $\mu_{tg}(\theta)$ its model expected notifications after presentation-specific diagnosis hazards and age aggregation. Conditional on annual standard-normal random effect $Z_t$, the maintained model is
 \begin{align}
-\mathbf w_t(\theta)&=\mathbf D_t\mathbf z(\theta),\\
-p_{tk}(\theta)&=\frac{w_{tk}(\theta)}{\sum_jw_{tj}(\theta)}.
+Z_t&\sim N(0,1),\\
+m_t&=\exp(\tau Z_t-\tau^2/2),\\
+Y_{tg}\mid Z_t&\sim\operatorname{NB2}(\mu_{tg}m_t,\sigma),\\
+\operatorname{Var}(Y_{tg}\mid Z_t)&=\mu_{tg}m_t+\sigma^2(\mu_{tg}m_t)^2.
 \end{align}
-Conditional on the observed annual total $n_t=\sum_ky_{tk}$,
-\begin{equation}
-\mathbf y_t\mid n_t,\theta\sim\operatorname{Multinomial}\left(n_t,\mathbf p_t(\theta)\right).
-\label{eq:notiflike}
-\end{equation}
-The log-likelihood contribution is summed independently across calibration years,
-\begin{equation}
-\ell_{\mathrm{notif}}(\theta)=\sum_t\log \Pr\{\mathbf y_t\mid n_t,\mathbf p_t(\theta)\}.
-\end{equation}
-Any non-finite or non-positive expected category weight causes the likelihood to return $-\infty$.
-
-Because the probabilities are normalised, an unknown common absolute detection probability cancels from Eq.~\eqref{eq:notiflike}. The incidence level is instead constrained by the WHO likelihood below.
+The age groups within a year share $Z_t$; the random effect is integrated with order-40 Gaussian quadrature in the authoritative configuration. Notification counts are not conditioned on an annual total.
 
 \section{WHO incidence likelihood}
 
-For each calibration year $t$, the WHO input provides a central incidence estimate $y_t^{\mathrm{WHO}}$ and lower and upper uncertainty bounds $(L_t,U_t)$. The code converts the width of the reported interval to a log-scale standard deviation
+The full calibration likelihood adds independent components for age-specific notification counts, recurrent notification counts, site notification counts and treatment deaths:
 \begin{equation}
-\sigma_t=\frac{\log U_t-\log L_t}{2\times1.96}.
-\label{eq:whosigma}
+\ell(\theta)=\ell_{\mathrm{notifications}}+\ell_{\mathrm{recurrence}}+\ell_{\mathrm{site}}+\ell_{\mathrm{treatment\ deaths}}.
 \end{equation}
-It then treats the observed WHO central estimate as a draw from a log-normal distribution whose median is the model-predicted equilibrium rate,
-\begin{equation}
-y_t^{\mathrm{WHO}}\mid\theta\sim
-\operatorname{LogNormal}\left(\log r(\theta),\sigma_t\right).
-\label{eq:wholike}
-\end{equation}
-The resulting contribution is
-\begin{equation}
-\ell_{\mathrm{WHO}}(\theta)=\sum_t
-\log f_{\mathrm{LN}}\!\left(y_t^{\mathrm{WHO}};\log r(\theta),\sigma_t\right).
-\end{equation}
-Observations with non-positive central estimates or interval bounds are skipped.
+The code forms the joint posterior from this likelihood and the configured parameter priors. WHO incidence estimates inform source data and calibration preparation but are not a separate likelihood component in the maintained MAP reference, which records these four contributions.
 
-The combined calibration log-likelihood is simply
-\begin{equation}
-\ell(\theta)=\ell_{\mathrm{notif}}(\theta)+\ell_{\mathrm{WHO}}(\theta).
-\label{eq:combinedlike}
-\end{equation}
-This construction treats annual WHO estimates as conditionally independent repeated measurements of a common equilibrium incidence rate. It does not model temporal correlation in the WHO estimates, temporal variation in detection, or non-equilibrium TB dynamics during the calibration period.
+\section{MAP and MLE calibration}
 
-\section{Deterministic maximum-likelihood calibration}
+The maintained scripts expose maximum a posteriori and maximum likelihood fitting using Optim, automatic differentiation, and the shared calibration configuration. The selected optimizer, start values, iteration limit, convergence state, full parameter vector, likelihood components and run settings are written as local result metadata. A fit that reaches an iteration limit without convergence is an execution smoke or provisional result; it must not be treated as a converged calibration.
 
-The deterministic calibration script minimises $-\ell(\theta)$ using \code{Optim.jl} with a box-constrained Nelder--Mead search, \code{Fminbox(NelderMead())}, with at most 500 iterations. The audited starting values and bounds are
+\section{Other calibration likelihood components}
 
-\begin{center}
-\begin{tabular}{lrrr}
-\toprule
-Parameter & Start & Lower & Upper\\
-\midrule
-$\beta$ & 0.75 & 0.01 & 5.0\\
-$\alpha_{0-4}$ & 2.4 & 0.01 & 10.0\\
-$\alpha_{5-14}$ & 0.05 & 0.01 & 10.0\\
-$\alpha_{15-64}$ & 0.10 & 0.01 & 10.0\\
-$\alpha_{65+}$ & 2.4 & 0.01 & 10.0\\
-\bottomrule
-\end{tabular}
-\end{center}
-
-After fitting, the script calculates implied absolute detection probabilities from the WHO-provided overall detection fraction and the assumed relative age-specific detection ratios. These quantities are diagnostic/post-processing calculations and are not parameters in the likelihood.
+The full likelihood adds age-specific notification, recurrent notification, site notification and treatment-death contributions. The corresponding data selection and constructors are defined by \code{kiribati\_calibration\_configuration} and \code{src/observations.jl}. The implementation adds these terms; whether the source observations or reporting processes are statistically independent is a matter for author review. WHO estimates are retained as source inputs and validation context, not as a separate likelihood contribution in the current MAP reference.
 
 \section{Bayesian calibration}
 
 \subsection{Prior specification}
 
-The current \code{bayesian\_calibration.jl} script assigns independent log-normal priors,
-\begin{align}
-\beta &\sim \operatorname{LogNormal}(\log 1.0,0.5),\\
-\alpha_{0-4} &\sim \operatorname{LogNormal}(\log 1.5,0.7),\\
-\alpha_{5-14} &\sim \operatorname{LogNormal}(\log 0.1,0.8),\\
-\alpha_{15-64} &\sim \operatorname{LogNormal}(\log 0.2,0.8),\\
-\alpha_{65+} &\sim \operatorname{LogNormal}(\log 0.4,0.7).
-\label{eq:priors}
-\end{align}
-Here the first argument is the mean of the natural logarithm, so the quantities $1.0$, $1.5$, $0.1$, $0.2$, and $0.4$ are prior medians.
+Six free parameters use the distributions returned by \code{doddextended\_priors}: $\beta\sim\operatorname{LogNormal}(\log 10,0.5)$, $\Lambda_0\sim\operatorname{LogNormal}(\log 0.005,0.7)$, $\nu\sim\operatorname{LogNormal}(\log 0.003,1)$, $\omega\sim\operatorname{LogNormal}(\log 0.005,0.5)$, $\operatorname{logit}K\sim N(-0.4,0.8)$, and $r_{SP}\sim\operatorname{LogNormal}(\log 2.5,0.5)$. Other epidemiological priors define fixed values through the shared calibration configuration; age-band fast progression risks are not estimated in the six-parameter fit.
 
 The posterior is
 \begin{equation}
 p(\theta\mid\mathcal D)\propto
 \exp\{\ell(\theta)\}\prod_kp(\theta_k),
 \end{equation}
-using exactly the combined likelihood in Eq.~\eqref{eq:combinedlike}. The script explicitly checks the standalone log-likelihood and prior calculation against the corresponding Turing/DynamicPPL evaluations at a test parameter point before sampling.
+using the configured likelihood above. The maintained sampler uses Turing with AdvancedMH RobustAdaptiveMetropolis. Prior-support transformations, proposal covariance, seed, chain count, warm-up and retained sample count are recorded. Convergence is assessed from saved chains and diagnostics; a short smoke chain is not evidence of posterior convergence.
 
 \subsection{MCMC implementation}
 
-The current pilot sampler uses Turing's ensemble sampler interface,
-\begin{equation}
-\code{Emcee(10)},
-\end{equation}
-with 10 walkers and 5,000 samples, using an \code{Xoshiro(1234)} random-number generator. No burn-in removal, thinning, convergence threshold, posterior predictive simulation, or final inferential summary is imposed by the script itself; those remain analysis decisions outside this pilot sampler.
+The sampler is Turing with \code{AdvancedMH.RobustAdaptiveMetropolis}. The workflow records its seed, chain count, warm-up and retained sample counts, initial values and pilot covariance source. A short smoke chain checks execution only; it does not establish convergence.
 
 \section{Prior-predictive analysis}
 
-The repository also contains a prior-predictive script that draws parameter sets independently from log-normal priors, simulates the equilibrium model, and summarises total and age-specific incidence. It performs 500 draws with a fixed random seed, records failed simulations, calculates quantiles, computes Spearman rank correlations between parameters and outputs, and compares the prior-predictive total incidence distribution against the envelope of WHO incidence uncertainty intervals.
-
-The script additionally computes relative notification proportions by weighting predicted age-specific incident counts by relative detection multipliers and normalising them. In the audited version all detection multipliers are 1.
-
-A material implementation discrepancy is that the priors in \code{prior\_predictive.jl} are not currently identical to those in \code{bayesian\_calibration.jl}: the former uses prior medians 2.4 for $\alpha_{0-4}$ and 0.05 for $\alpha_{5-14}$, whereas the Bayesian calibration uses 1.5 and 0.1, respectively. Therefore the existing prior-predictive results are not a prior-predictive check of the exact current Bayesian model unless these scripts are synchronised.
+The prior predictive workflow samples the six fitted parameters from the configured priors, simulates the time-varying epidemiological model, and generates annual random effects and NB2 notification counts. Posterior epidemiology propagates compatible saved MCMC parameter draws through deterministic dynamics and reports expected outcomes; it does not sample observed counts. Both workflows retain seeds, draw identifiers, provenance and failures in generated results.
 
 \section{Demographic scenario comparison}
 
-The principal demographic experiment first simulates a common burn-in under equilibrium demography,
-\begin{equation}
-1800\longrightarrow 2025,
-\end{equation}
-and copies the terminal state. Two projections then start from that identical state:
+The calibrated projection simulates the cohort-initialised state under historical projected demography from 1970 through the 2025 annual callback. It checks living population in every age against WPP 2025 and copies this same post-callback epidemiological vector into three scenarios:
 \begin{enumerate}[label=(\alph*)]
-\item equilibrium demography, which retains the 2025 age structure; and
-\item dynamic demography, which reconciles the population annually to the time-varying demographic projection.
+\item fixed demography, which holds reference age-specific population and background mortality;
+\item growth only, which evolves total population while holding its age distribution fixed; and
+\item projected demography, which follows WPP age-specific projections.
 \end{enumerate}
-Both projections run from 2025 to 2100 with unchanged epidemiological parameters.
+The calibrated scenario horizon is 2025--2050. Epidemiological parameters are held common for each paired comparison.
 
-For any outcome rate $R(t)$, the comparison helper reports the dynamic-to-equilibrium ratio
+For each shared year, scenario contrasts report numerator minus denominator, the ratio, and percent change. The maintained pairs are growth only versus fixed, projected versus growth only, and projected versus fixed. For outcome $X(t)$ these are
 \begin{equation}
-\mathcal R_R(t)=\frac{R_{\mathrm{dynamic}}(t)}{R_{\mathrm{equilibrium}}(t)},
+\Delta_X(t)=X_{\mathrm{numerator}}(t)-X_{\mathrm{denominator}}(t),\quad
+\mathcal R_X(t)=\frac{X_{\mathrm{numerator}}(t)}{X_{\mathrm{denominator}}(t)},
 \end{equation}
 the relative percentage difference
 \begin{equation}
-100\{\mathcal R_R(t)-1\},
+100\{\mathcal R_X(t)-1\}.
 \end{equation}
-and the log ratio $\log\mathcal R_R(t)$. These are implemented for incidence and mortality per 100,000.
-
-The current demonstration script uses
-\[
-\beta=1.1,\quad
-(\alpha_{0-4},\alpha_{5-14},\alpha_{15-64},\alpha_{65+})=(0.5,0.3,0.15,0.3),
-\]
-with infectiousness weights $(0.2,0.5,0.4,1.0)$ and TB mortality activated with the values stated above. These are analysis-script values, not package defaults and not automatically linked to the Bayesian posterior.
+Annual outputs include population, proportion aged 65+, incidence, notifications, mortality, rates, latent prevalence and active prevalence. Cumulative incidence, notifications and deaths are accumulated across projection years. National outcomes, eight age bands, single-year age profiles and paired contrasts are retained.
 
 \section{Demographic summary measures}
 
@@ -542,44 +284,9 @@ and the proportion aged 65+ is
 \frac{\sum_{a=65}^{95}N_a}{\sum_{a=0}^{95}N_a}.
 \end{equation}
 
-\section{Parameter defaults in the active constructor}
+\section{Parameterisation and calibration configuration}
 
-Table~\ref{tab:defaults} records defaults that materially determine model behaviour. Calibration and analysis scripts may override them.
-
-\begin{longtable}{>{\raggedright\arraybackslash}p{0.36\textwidth}rr>{\raggedright\arraybackslash}p{0.33\textwidth}}
-\caption{Selected defaults in \code{make\_parameters}.}\label{tab:defaults}\\
-\toprule
-Parameter & Default & Units & Role\\
-\midrule
-\endfirsthead
-\toprule
-Parameter & Default & Units & Role\\
-\midrule
-\endhead
-$\beta$ & 0.001 & scale & transmission intensity\\
-$\kappa_{<15}$ & 4.4 & y$^{-1}$ & incipient containment, age $<15$\\
-$\kappa_{\ge15}$ & 2.0 & y$^{-1}$ & incipient containment, age $\ge15$\\
-$\gamma_K$ & 0.02 & y$^{-1}$ & contained $\to$ cleared\\
-$\rho_K$ & 0.1 & y$^{-1}$ & contained $\to$ incipient\\
-$p_I$ & 0.5 & proportion & share of progression entering $V$\\
-$\alpha_{0-4}$ & 2.4 & y$^{-1}$ & progression\\
-$\alpha_{5-14}$ & 2.0 & y$^{-1}$ & progression\\
-$\alpha_{15-64}$ & 0.1 & y$^{-1}$ & progression\\
-$\alpha_{65+}$ & 2.4 & y$^{-1}$ & progression\\
-$\gamma_c$ & 1.0 & y$^{-1}$ & subclinical $\to$ clinical\\
-$\rho_c$ & 1.0 & y$^{-1}$ & clinical $\to$ subclinical\\
-$\eta_+$ & 1.0 & y$^{-1}$ & gain higher infectiousness\\
-$\eta_-$ & 1.0 & y$^{-1}$ & lose higher infectiousness\\
-$\omega$ & 0.4 & y$^{-1}$ & spontaneous subclinical recovery\\
-$\delta$ & 1.0 & y$^{-1}$ & clinical detection\\
-$r_{\mathrm{sub}}$ & 0.0 & relative & subclinical detection multiplier\\
-$d_T$ & 0.5 & y & treatment period\\
-$p_T$ & 0.8 & proportion & treatment success\\
-$p_M$ & 0.0 & proportion & death share among unsuccessful treatment exits\\
-$\mu_D$ & 0.0 & y$^{-1}$ & mortality in clinical low-infectiousness state\\
-$\mu_I$ & 0.0 & y$^{-1}$ & mortality in clinical high-infectiousness state\\
-\bottomrule
-\end{longtable}
+Model parameters are constructed from a named parameter set by \code{src/parameters.jl}. Fast progression risks are converted to early-progression and early-to-late hazards using a shared duration parameter; age-specific presentation probabilities come from 2007--2012 Kiribati presentation observations. Detection is a logistic time trend capped at 0.9. Age multipliers modify childhood detection and untreated mortality; treatment exits at rate 2 per year, split by the treatment CFR. The six estimated parameters and their priors are specified in the Bayesian calibration section. Remaining values, including fixed natural history, observation dispersion, treatment CFR median and solver tolerances, are supplied by \code{kiribati\_calibration\_configuration}; see its run metadata and \code{test/reference/calibration\_fit\_reference.csv} for the authoritative fitted parameter and likelihood provenance. No obsolete package-wide numeric defaults are asserted here.
 
 \section{Code-to-method crosswalk}
 
@@ -587,54 +294,47 @@ $\mu_I$ & 0.0 & y$^{-1}$ & mortality in clinical high-infectiousness state\\
 \toprule
 Method component & Primary implementation & Cross-check target\\
 \midrule
-State encoding & \code{src/model.jl} & 10 epidemiological + 7 cumulative states\\
-Force of infection & \code{compute\_force\_of\_infection!} & Eqs.~\eqref{eq:q}--\eqref{eq:foi}; child source infectiousness zero\\
-Natural-history ODEs & \code{tb\_rhs!} & Eq.~\eqref{eq:odes} and all transition-flow definitions\\
+State encoding & \code{src/model.jl} & 13 living epidemiological states plus 25 event counters\\
+Force of infection & \code{compute\_force\_of\_infection!} & Eqs.~\eqref{eq:q}--\eqref{eq:foi}; infectious sources age 15+\\
+Natural-history ODEs & \code{src/dynamics.jl} & cohort history, onset by presentation and treatment flows\\
 Parameter construction & \code{src/parameters.jl} & age bands, susceptibilities, treatment rates, defaults\\
-Dynamic demography & \code{\_apply\_demography!} & Eqs.~\eqref{eq:demogsurvival}--\eqref{eq:reconcile}\\
-Equilibrium demography & \code{\_apply\_equilibrium\_demography!} & fixed 2025 target, balancing migration, reconciliation\\
-Annual timing & \code{make\_annual\_callback}, \code{simulate} & discrete annual update and counter reset\\
-Incidence/deaths & \code{src/incidence.jl}, \code{src/summary.jl} & left-limit counters; Eq.~\eqref{eq:incidence}\\
-Calibration prediction & \code{model\_incidence\_by\_age\_group} & final equilibrium annual incidence vector\\
-Notification likelihood & \code{notification\_loglikelihood} & Eq.~\eqref{eq:notiflike}\\
-WHO likelihood & \code{incidence\_loglikelihood} & Eqs.~\eqref{eq:whosigma}--\eqref{eq:wholike}\\
-Combined likelihood & \code{calibration\_loglikelihood} & Eq.~\eqref{eq:combinedlike}\\
-Maximum likelihood & \code{scripts/calibration\_reported\_cases.jl} & box-constrained Nelder--Mead\\
-Bayesian calibration & \code{scripts/bayesian\_calibration.jl} & Eq.~\eqref{eq:priors}; Turing + Emcee\\
-Prior predictive checks & \code{scripts/prior\_predictive.jl} & 500 prior draws; incidence and age-composition summaries\\
-Demographic comparison & \code{src/comparison.jl}, \code{scripts/compare\_demography.jl} & common burn-in and paired projections\\
+Annual demographic callback & \code{apply\_demography!} & mortality survival, ageing and scenario-target reconciliation\\
+Fixed/growth/projected & \code{src/demography.jl} & scenario population target and mortality year\\
+Annual timing & \code{demographic\_affect!}, \code{simulate} & discrete annual update and counter reset\\
+Incidence/deaths & \code{src/outputs.jl} & annual left-limit counters; Eq.~\eqref{eq:incidence}\\
+Calibration prediction & \code{src/calibration.jl} & historical annual outputs and four likelihood components\\
+Notification likelihood & \code{notification\_loglikelihood} & annual shared random effect with NB2 counts\\
+Combined likelihood & \code{calibration\_loglikelihood} & notifications, recurrence, site and treatment deaths\\
+MAP/MLE calibration & \code{scripts/DoddExtended/calibrate.jl} & shared configuration and Optim routines\\
+Bayesian calibration & \code{scripts/DoddExtended/calibrate.jl} & Turing + AdvancedMH RobustAdaptiveMetropolis\\
+Prior/posterior prediction & \code{scripts/DoddExtended/} & count predictive and latent posterior workflows\\
+Demographic comparison & \code{src/projections.jl} & common 2025 state and paired scenarios\\
 \bottomrule
 \end{longtable}
 
-\section{Audit findings requiring attention before a frozen release}
+\section{Implementation notes for author review}
 \label{sec:audit}
 
-The following points are not reinterpretations of the model; they are discrepancies or implementation details identified while cross-checking the methods against the current repository.
+The following scientifically consequential conventions should be confirmed by the authors before publication. They are descriptions of code behaviour, not proposed scientific justifications.
 
 \begin{enumerate}[leftmargin=*,label=\textbf{A\arabic*.}]
-\item \textbf{Prior-predictive priors differ from the current Bayesian priors.} As noted above, \code{prior\_predictive.jl} uses medians 2.4 and 0.05 for $\alpha_{0-4}$ and $\alpha_{5-14}$, whereas \code{bayesian\_calibration.jl} uses 1.5 and 0.1. The scripts should share one prior definition before posterior results are interpreted alongside the existing prior-predictive diagnostics.
+\item \textbf{Calibration and projection mortality conventions.} Confirm that calibration-fixed natural-history and treatment mortality parameters are intended to be carried unchanged into the projection scenarios.
 
-\item \textbf{Incidence has two code definitions.} \code{raw\_annual\_incidence\_by\_age} and therefore \code{simulation\_summary} and calibration include progression plus relapse. \code{annual\_incidence\_per\_100k} includes progression only. The project should retain one explicit scientific definition or rename the latter helper to avoid accidental inconsistency.
+\item \textbf{Incidence definition.} The maintained annual incidence output sums fast progression, slow progression and relapse counters. Confirm that including relapse matches the intended reporting definition.
 
-\item \textbf{The Bayesian script dependencies are not declared in the audited \code{Project.toml}.} The script imports Turing, DynamicPPL, StatsAPI, and FlexiChains, whereas these packages are absent from the project dependency list. A clean environment created solely from \code{Project.toml} is therefore not sufficient to reproduce the Bayesian workflow as written.
+\item \textbf{Cohort initialisation.} Confirm that the constant-hazard cohort generator and age-specific WPP scaling are the intended historical state construction for analysis.
 
-\item \textbf{The automated tests appear out of synchrony with the active package interface.} For example, current tests pass a \code{demography} keyword into \code{make\_parameters} and refer to demographic fields/types that are absent from the current \code{TBParams} definition. The active package should be tested after the test suite is reconciled with the discrete-callback demographic architecture.
+\item \textbf{Observation dependence.} The sources and definitions of national, age-specific, recurrence and site notifications overlap in time and may not be statistically independent. The implementation adds their likelihood contributions; intended dependence assumptions require author confirmation.
 
-\item \textbf{The \code{ageing\_enabled} field is currently inert in the active simulation pathway.} It is stored in \code{TBParams}, but ageing is controlled by the selected demographic callback rather than this flag. Retaining the field may imply configurability that the current implementation does not use.
+\item \textbf{Demographic reconciliation.} Dynamic scenarios ultimately impose the supplied age-specific population targets after survival, scalar migration and ageing. Confirm that this WPP-driven reconciliation is the intended demographic interpretation.
 
-\item \textbf{Calibration assumes zero TB mortality unless explicitly overridden.} Neither the deterministic nor current Bayesian calibration fixed-parameter tuple activates treatment-associated or clinical TB mortality, so the default zero values apply. The demographic comparison script, by contrast, turns TB mortality on. This may be intentional, but it should be made an explicit modelling decision if calibrated parameters are carried into mortality-enabled projections.
-
-\item \textbf{The dynamic demographic inputs are followed by exact population reconciliation.} Consequently, annual age-specific population totals are ultimately imposed by the supplied population projection. Fertility, mortality, and migration are not free-running determinants of the population trajectory. This is scientifically defensible for a projection-driven demographic scenario but should be described as such, as done in this appendix.
-
-\item \textbf{The calibration is equilibrium and time-invariant.} All calibration years share the same model prediction. Multiple years contribute repeated likelihood terms rather than representing a simulated time series. This is a strong assumption and is the principal reason the present likelihood cannot reproduce non-monotonic year-to-year WHO incidence estimates.
-
-\item \textbf{README calibration text lags the current code.} The README still characterises explicit uncertainty propagation through the calibration likelihood as a future refinement, whereas the active calibration code already uses WHO uncertainty intervals to construct the log-normal likelihood and contains a Bayesian calibration script.
+\item \textbf{Scenario contrasts.} Ratios are missing when the denominator is zero. Percent changes use the same paired numerator and denominator as absolute differences; ensure figures and manuscript language state the selected contrast direction.
 \end{enumerate}
 
 \section{Interpretive summary}
 
-The active implementation is best characterised as a hybrid continuous--discrete model. TB natural history and transmission evolve continuously within years according to the ODE system in Eq.~\eqref{eq:odes}; demographic ageing and population projection are imposed annually through discrete callbacks. The equilibrium regime provides a fixed-2025-age-structure reference and burn-in environment, while the dynamic regime forces the model age distribution to follow the external demographic projection. Calibration currently estimates transmission intensity and four age-specific progression rates from a likelihood that combines notification age composition with WHO total incidence, under the assumption that the calibration period represents repeated observations of one equilibrium process. The Bayesian implementation places positive log-normal priors on those five parameters and samples the same likelihood with an ensemble MCMC method.
+The maintained implementation is a hybrid continuous--discrete, age-structured transmission model. It constructs a cohort-based state in 1970, simulates historical dynamics using the configured data and parameters, and evaluates age-specific notification, recurrence, site and treatment-death likelihoods. Calibrated projections start from the post-2025-callback state and pair fixed, growth-only and projected demography. Short calibration and MCMC smokes verify execution only; scientific convergence and the interpretation of mortality, observation dependence, cohort initialisation and scenario contrasts remain matters for author review.
 
-The equations in this document have been checked term-by-term against the active source files listed in the code-to-method crosswalk. Section~\ref{sec:audit} should be resolved or consciously accepted before the document is treated as a definitive frozen appendix for publication.
+The equations in this document have been checked against the source files listed in the code-to-method crosswalk. Section~\ref{sec:audit} records author decisions needed before this code description is used as a final publication methods specification. References to the archived historical Dodd and Ragonnet implementations, early exploratory likelihoods, or superseded equilibrium burn-in workflows in phase reports and archived documentation are historical; current use should follow this appendix, the README and active script entry points.
 
 \end{document}

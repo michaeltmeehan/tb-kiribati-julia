@@ -2,7 +2,7 @@
 *.ji
 *.cov
 *.mem
-Manifest.toml
+# Manifest.toml is committed to pin the reproducible Julia environment.
 
 # Julia package/development artefacts
 deps/deps.jl

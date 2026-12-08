@@ -42,4 +42,12 @@ using TBKiribatiJulia
         include("inference/calibration_foundation.jl")
         include("inference/optimisation.jl")
     end
+
+    @testset "Authoritative calibrated projections" begin
+        include("../scripts/DoddExtended/projection_regression.jl")
+        result = run_authoritative_projection_regression()
+        @test nrow(result) == 50782
+        @test result.value[findfirst((result.kind .== "initial") .&
+            (result.key .== "maximum_age_population_error"))] < 1e-6
+    end
 end
