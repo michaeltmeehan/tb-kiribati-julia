@@ -4,7 +4,7 @@ include(joinpath(@__DIR__, "kiribati_paths.jl"))
 
 """
     setup_kiribati_data(; start_year=1970, end_year=2025,
-        output_years=2013:2024, nages=96, ...)
+        output_years=2013:2024, surveillance_years=output_years, nages=96, ...)
 
 Load the canonical processed Kiribati datasets used by epidemiological
 analyses. Returns data objects and observation definitions without constructing
@@ -14,6 +14,7 @@ function setup_kiribati_data(;
     start_year::Int=1970,
     end_year::Int=2025,
     output_years=2013:2024,
+    surveillance_years=output_years,
     nages::Int=96,
 )
     root = normpath(joinpath(@__DIR__, "..", ".."))
@@ -42,7 +43,7 @@ function setup_kiribati_data(;
     surveillance = load_kiribati_surveillance(
         paths.surveillance;
         age_labels,
-        age_years=years,
+        age_years=surveillance_years,
     )
     age_observations = surveillance.age_notifications
     presentation = kiribati_presentation(

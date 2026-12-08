@@ -18,6 +18,29 @@ const TB = TBKiribatiJulia
 primal(x::ForwardDiff.Dual) = ForwardDiff.value(x)
 primal(x::Real) = x
 
+function _invalid_mcmc_proposal(err)
+    err isa ErrorException &&
+        startswith(err.msg, "ODE simulation failed:") && return true
+    if err isa ArgumentError
+        message = sprint(showerror, err)
+        return any(text -> occursin(text, message), (
+            "K must lie in (0, 1)",
+            "Initialisation produces a negative latent population",
+            "Negative epidemiological population",
+        ))
+    end
+    return false
+end
+
+function _mcmc_loglikelihood(problem, theta)
+    try
+        return TBKiribatiJulia.calibration_loglikelihood(problem, theta)
+    catch err
+        _invalid_mcmc_proposal(err) || rethrow()
+        return -Inf
+    end
+end
+
 # These are the six constrained prior sites used by the retained Turing
 # parameterisation. Their order and distributions come from the shared config.
 @model function kiribati_six_parameter_posterior(problem, defaults, prior)
@@ -36,7 +59,8 @@ primal(x::Real) = x
         detection_logitK=Float64(primal(detection_logitK)),
         r_SP=Float64(primal(r_SP)),
     ))
-    Turing.@addlogprob! TB.calibration_loglikelihood(problem, theta)
+    loglikelihood = _mcmc_loglikelihood(problem, theta)
+    Turing.@addlogprob! loglikelihood
 end
 
 function _calibration_outputs!(fit, config, initial, directory)
@@ -214,13 +238,12 @@ function _calibrate_mcmc(
     prediction_draws >= 0 ||
         throw(ArgumentError("prediction_draws must be nonnegative"))
     isfile(pilot_file) || error("MCMC pilot draws not found: $pilot_file")
-    validate_kiribati_mcmc_pilot(config, pilot_file)
+    pilot = validate_kiribati_mcmc_provenance(config, pilot_file)
 
     mkpath(directory)
     free = config.free
     posterior = kiribati_six_parameter_posterior(
         config.problem, config.defaults, config.problem.prior)
-    pilot = CSV.read(pilot_file, DataFrame)
     linked_pilot = _linked_pilot_matrix(pilot, config)
     proposal = (2.38 / sqrt(length(free))) * Matrix(cholesky(
         Symmetric(cov(linked_pilot; dims=1) + 1e-6I)).L)
@@ -250,6 +273,7 @@ function _calibrate_mcmc(
             discard_initial=warmup,
             initial_params=Turing.InitFromParams(starts[chain]),
             chain_type=MCMCChains.Chains,
+            check_model=false,
             progress=true,
         )
         push!(sampled_chains, result)

@@ -1,13 +1,4 @@
-# Posterior epidemiological predictions from the converged six-parameter MCMC.
-# Save at scripts/DoddExtended/posterior_epidemiology_doddextended.jl.
-# Run from repository root:
-#   include("scripts/DoddExtended/posterior_epidemiology_doddextended.jl")
-#
-# Optional BEFORE include:
-#   ENV["TB_POST_NDRAWS"] = "500"         # number of draws, stratified by chain
-#   ENV["TB_POST_SEED"] = "20261125"
-#   ENV["TB_POST_YEAR_START"] = "2000"   # earliest reporting year (not ODE start)
-#   ENV["TB_POST_YEAR_END"] = "2025"
+# Posterior epidemiology implementation for `scripts/predictive.jl`.
 #
 # This is deterministic epidemiological uncertainty conditional on parameter
 # draws, NOT posterior predictive replication of surveillance counts.
@@ -16,26 +7,26 @@
 using TBKiribatiJulia
 using CSV, DataFrames, Random, Statistics
 
-let
+function run_posterior_predictive(; draws=500, seed=20261125,
+        year_start=2000, year_end=2025, input_file=nothing, output_dir=nothing)
     TB = TBKiribatiJulia
-    include(joinpath(@__DIR__, "..", "common", "kiribati_calibration.jl"))
     calibration = kiribati_calibration_configuration()
     free = calibration.free
-    ndraws = parse(Int, get(ENV, "TB_POST_NDRAWS", "500"))
-    seed = parse(Int, get(ENV, "TB_POST_SEED", "20261125"))
-    report_start = parse(Int, get(ENV, "TB_POST_YEAR_START", "2000"))
-    report_end = parse(Int, get(ENV, "TB_POST_YEAR_END", "2025"))
+    ndraws = Int(draws)
+    report_start = Int(year_start)
+    report_end = Int(year_end)
     ndraws > 0 || error("TB_POST_NDRAWS must be positive")
     report_start <= report_end || error("Invalid reporting years")
 
     root = normpath(joinpath(@__DIR__, "..", ".."))
-    input_file = joinpath(root, "results", "DoddExtended",
-        "six_parameter_turing", "posterior_draws.csv")
-    outdir = joinpath(root, "results", "DoddExtended", "posterior_epidemiology")
+    input_file = isnothing(input_file) ? joinpath(root, "results", "DoddExtended",
+        "six_parameter_turing", "posterior_draws.csv") : input_file
+    outdir = isnothing(output_dir) ? joinpath(root, "results", "DoddExtended",
+        "posterior_epidemiology") : output_dir
     isfile(input_file) || error("MCMC draws not found: $input_file")
     mkpath(outdir)
 
-    draws = CSV.read(input_file, DataFrame)
+    draws = validate_kiribati_mcmc_provenance(calibration, input_file)
     required_cols = (:chain, free...)
     missing_cols = filter(k -> !(k in propertynames(draws)), required_cols)
     isempty(missing_cols) || error("Missing posterior columns: $missing_cols")
@@ -249,4 +240,6 @@ let
     println("       age_notification_draws.csv, age_notification_summary.csv,")
     println("       failed_draws.csv")
     println("Intervals quantify parameter uncertainty conditional on fixed natural history and model structure.")
+    return (annual=annual, age=age, summary=DataFrame(annual_summary),
+        age_summary=DataFrame(age_summary), output_dir=outdir)
 end

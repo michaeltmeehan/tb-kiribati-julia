@@ -1,7 +1,4 @@
-# Standalone conditional prior-predictive analysis for DoddExtended.
-# Place at scripts/DoddExtended/prior_predictive.jl, run from repo root:
-#   include("scripts/DoddExtended/prior_predictive.jl")
-# Optional in PowerShell: $env:TB_PRIOR_DRAWS="1000"
+# Conditional prior-predictive implementation for `scripts/predictive.jl`.
 # Uses current natural-history priors for the six calibrated parameters;
 # all other epidemiological parameters are FIXED at their prior medians.
 # Observation dispersion is FIXED at sigma_obs=0.30, tau_year=0.18.
@@ -11,17 +8,16 @@ using CSV, DataFrames, Random, Statistics
 using Distributions: NegativeBinomial
 using SciMLBase: successful_retcode
 
-let
+function run_prior_predictive(; draws=500, seed=20261125, output_dir=nothing)
     TB = TBKiribatiJulia
-    N = parse(Int, get(ENV, "TB_PRIOR_DRAWS", "500"))
-    seed = parse(Int, get(ENV, "TB_PRIOR_SEED", "20261125"))
+    N = Int(draws)
+    N > 0 || throw(ArgumentError("draws must be positive"))
     rng = MersenneTwister(seed)
     years = collect(2013:2024)
-    output_dir = normpath(joinpath(@__DIR__, "..", "..", "results",
-        "DoddExtended", "prior_predictive"))
+    output_dir = isnothing(output_dir) ? normpath(joinpath(@__DIR__, "..", "..", "results",
+        "DoddExtended", "prior_predictive")) : output_dir
     mkpath(output_dir)
 
-    include(joinpath(@__DIR__, "..", "common", "kiribati_calibration.jl"))
     calibration = kiribati_calibration_configuration()
     setup = calibration.setup
     model = calibration.model
@@ -187,4 +183,6 @@ let
     println("\n\nSaved: $output_dir")
     println("NOTE: These are conditional prior predictives: only six epidemiological")
     println("parameters vary; other natural-history and observation parameters are fixed.")
+    return (parameters=params_df, annual=annual_df, age=age_df,
+        summary=summary_df, output_dir)
 end

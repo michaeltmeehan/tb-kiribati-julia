@@ -24,8 +24,10 @@ let
         "posterior_epidemiology"
     )
 
-    figure_dir = joinpath(prior_dir, "figures")
+    figure_dir = get(ENV, "TB_FIGURE_DIR", joinpath(prior_dir, "figures"))
     mkpath(figure_dir)
+    predictive_output_dir = get(ENV, "TB_PREDICTIVE_OUTPUT_DIR", prior_dir)
+    mkpath(predictive_output_dir)
 
     age_labels = [
         "0-4", "5-14", "15-24", "25-34",
@@ -259,7 +261,7 @@ let
     )
         CSV.write(
             joinpath(
-                prior_dir,
+                predictive_output_dir,
                 "predictive_$name.csv"
             ),
             df,

@@ -1,6 +1,6 @@
 using TBKiribatiJulia
 using CSV, DataFrames
-using Distributions: median
+using Distributions: median, params
 using OrdinaryDiffEq: Tsit5
 
 include(joinpath(@__DIR__, "kiribati_setup.jl"))
@@ -266,21 +266,28 @@ function write_kiribati_run_metadata(
     return path
 end
 
-function load_kiribati_calibration_parameters(config, directory)
+function load_kiribati_calibration_parameters(config, directory; method=:map)
     metadata_path = joinpath(directory, "run_metadata.csv")
     if isfile(metadata_path)
         rows = CSV.read(metadata_path, DataFrame)
         metadata = Dict(String(r.key) => String(r.value) for r in eachrow(rows))
         data_revision, data_dirty = kiribati_data_revision(config)
         expected = (
-            method="map",
+            method=String(method),
             free_parameters=join(string.(config.free), ","),
             start_year=string(config.settings.start_year),
             end_year=string(config.settings.end_year),
             quadrature_order=string(config.settings.quadrature_order),
             treatment_cfr=string(config.settings.treatment_cfr),
+            sigma_sd=string(config.settings.sigma_sd),
+            tau_sd=string(config.settings.tau_sd),
+            sigma_obs=string(config.settings.sigma_obs),
+            tau_year=string(config.settings.tau_year),
             data_identifier="data/processed @ $data_revision",
             data_dirty=string(data_dirty),
+            solver=config.settings.solver,
+            abstol=string(config.settings.abstol),
+            reltol=string(config.settings.reltol),
         )
         for (key, value) in pairs(expected)
             get(metadata, String(key), "") == value ||
@@ -335,8 +342,8 @@ function load_kiribati_calibration_parameters(config, directory)
     return theta
 end
 
-function validate_kiribati_mcmc_pilot(config, pilot_file)
-    directory = dirname(pilot_file)
+function validate_kiribati_mcmc_provenance(config, draws_file)
+    directory = dirname(draws_file)
     prior_path = joinpath(directory, "prior_parameters.csv")
     fixed_path = joinpath(directory, "fixed_parameters.csv")
     isfile(prior_path) && isfile(fixed_path) ||
@@ -376,6 +383,30 @@ function validate_kiribati_mcmc_pilot(config, pilot_file)
         get(metadata, "quadrature_order", "") ==
             string(config.settings.quadrature_order) ||
             error("MCMC pilot quadrature order does not match")
+    else
+        # Historical runs used a wide run_configuration.csv. Recover their
+        # processed-data tree from the recorded source commit where possible.
+        configuration_path = joinpath(directory, "run_configuration.csv")
+        if isfile(configuration_path)
+            configuration = CSV.read(configuration_path, DataFrame)
+            if :git_commit in propertynames(configuration)
+                commit = String(only(configuration.git_commit))
+                treeish = string(commit, ":data/processed")
+                recorded_tree = try
+                    readchomp(`git -C $(config.root) rev-parse $treeish`)
+                catch
+                    "unavailable"
+                end
+                current_tree, _ = kiribati_data_revision(config)
+                recorded_tree == current_tree ||
+                    error("Historical MCMC data tree does not match current processed data")
+            end
+        end
     end
-    return true
+    draws = CSV.read(draws_file, DataFrame)
+    all(k -> k in propertynames(draws), (:chain, :iteration, config.free...)) ||
+        error("MCMC draw file is missing required columns")
+    all(k -> all(isfinite, draws[!, k]), config.free) ||
+        error("MCMC draw file contains nonfinite parameter values")
+    return draws
 end

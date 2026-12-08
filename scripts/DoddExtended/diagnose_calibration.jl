@@ -4,15 +4,16 @@ using CSV, DataFrames, CairoMakie
 using Random, Statistics
 using Distributions: NegativeBinomial
 
-function diagnose_dodd_calibration(fit; nsim=3000)
+function diagnose_dodd_calibration(fit; nsim=3000, seed=2026, output_dir=nothing)
+    TB = TBKiribatiJulia
     problem = fit.problem
     theta = fit.parameters
-    rng = MersenneTwister(2026)
+    rng = MersenneTwister(seed)
 
     root = normpath(joinpath(@__DIR__, "..", ".."))
-    dir = joinpath(
+    dir = isnothing(output_dir) ? joinpath(
         root, "results", "DoddExtended", "current_calibration"
-    )
+    ) : output_dir
     mkpath(dir)
 
     # One model simulation, covering the full calibration period.

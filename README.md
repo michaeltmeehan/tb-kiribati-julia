@@ -45,9 +45,38 @@ burn-in simulation.
 
 ## Calibration and inference
 
-Calibration code is in `src/inference/`. Maintained scripts and the separately
-executable real-data calibration integration test are under
-`scripts/DoddExtended/` and `test/inference/dodd_extended_calibration.jl`.
+Calibration and analysis are available through a small set of REPL entry
+points. Each entry point takes explicit keywords for costly or scientifically
+meaningful choices and writes to its established results directory unless an
+output directory is supplied.
+
+```julia
+include("scripts/calibrate.jl")
+map_fit = calibrate(:map)
+chains = calibrate(:mcmc; chains=4, warmup=1500, samples=2500)
+
+include("scripts/predictive.jl")
+prior = predictive(:prior; draws=500, seed=20261125)
+posterior = predictive(:posterior; draws=500, seed=20261125)
+
+include("scripts/diagnostics.jl")
+report = diagnostics(nsim=3000, seed=2026)
+
+include("scripts/projections.jl")
+projected = projections(:posterior; ndraws=100, seed=20261125)
+
+include("scripts/figures.jl")
+figures(:predictive)
+```
+
+Prior predictions vary the six calibrated parameters and simulate annual
+random effects and NB2 observation counts. Posterior epidemiology varies
+saved MCMC parameters but reports latent expected notifications; it does not
+simulate observed counts. Data construction and validation utilities remain
+under `scripts/data/` as specialist tools. The separately executable
+real-data calibration integration test is
+`test/inference/dodd_extended_calibration.jl`.
+
 The established likelihoods, priors and treatment-death cohort choices are
 recorded in `docs/consolidation-phase-0.md` and the phase reports.
 
@@ -56,7 +85,7 @@ recorded in `docs/consolidation-phase-0.md` and the phase reports.
 ```powershell
 julia --project scripts/data/validate_data.jl
 julia --project scripts/data/validate_demography.jl
-julia --project scripts/DoddExtended/regression_baseline.jl
+julia --project scripts/regression_baseline.jl
 julia --project test/runtests.jl
 ```
 

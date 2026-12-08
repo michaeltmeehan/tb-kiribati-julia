@@ -2,29 +2,28 @@ using TBKiribatiJulia
 using Statistics
 using DataFrames
 using Test
+using CairoMakie
 
 # ============================================================
 # Configuration
 # ============================================================
 
-ROOT = normpath(joinpath(@__DIR__, "..", ".."))
-
-NAGES = 96
-START_YEAR = 2025
-END_YEAR = 2050
-YEARS = collect(START_YEAR:END_YEAR)
-REPORT_YEARS = (2025, 2030, 2040, 2050)
+function run_deterministic_projections(; start_year=2025, end_year=2050,
+        nages=96, parameters=nothing, output_dir=nothing)
+    years = collect(start_year:end_year)
+    report_years = (start_year, min(start_year + 5, end_year),
+        min(start_year + 15, end_year), end_year)
 
 # ============================================================
 # Data and model
 # ============================================================
 
-include(joinpath(@__DIR__, "..", "common", "kiribati_setup.jl"))
 setup = setup_kiribati_data(
-    start_year=START_YEAR,
-    end_year=END_YEAR,
-    output_years=START_YEAR:(END_YEAR-1),
-    nages=NAGES,
+    start_year=start_year,
+    end_year=end_year,
+    output_years=start_year:(end_year-1),
+    surveillance_years=2013:2024,
+    nages=nages,
 )
 data = setup.demographic_data
 contact = setup.contact
@@ -41,20 +40,20 @@ layout = state_layout(model)
 # Epidemiological parameters
 # ============================================================
 
-draw = map(median, priors(model))
+draw = isnothing(parameters) ? map(median, priors(model)) : parameters
 params = make_parameters(model, draw)
 
 # ============================================================
 # Common initial state
 # ============================================================
 
-demography = ProjectedDemography(data; nages=NAGES)
+demography = ProjectedDemography(data; nages)
 
 u0 = initial_state(
     model,
     params,
     demography;
-    year=START_YEAR,
+    year=start_year,
 )
 
 # ============================================================
@@ -66,8 +65,8 @@ results = project_scenarios(
     params,
     data;
     u0=u0,
-    start_year=START_YEAR,
-    end_year=END_YEAR,
+    start_year,
+    end_year,
     variables=(
         :population,
         :incidence,
@@ -82,7 +81,7 @@ results = project_scenarios(
 # Projection summaries and comparisons
 # ============================================================
 
-national = summarise_projections(results, YEARS)
+national = summarise_projections(results, years)
 
 comparison = compare_projections(national)
 
@@ -109,7 +108,7 @@ comparison = compare_projections(national)
 
             # Validate annual population targets.
 
-            for (j, year) in enumerate(YEARS)
+            for (j, year) in enumerate(years)
 
                 target = get_population(
                     result.demography,
@@ -160,7 +159,7 @@ comparison = compare_projections(national)
     # Fixed population remains constant.
 
     @test N_fixed ≈ repeat(
-        N_fixed[:, 1:1], 1, length(YEARS)
+        N_fixed[:, 1:1], 1, length(years)
     )
 
     # Growth-only and projected population totals agree.
@@ -173,7 +172,7 @@ comparison = compare_projections(national)
     proportions = N_growth ./ sum(N_growth; dims=1)
 
     @test proportions ≈ repeat(
-        proportions[:, 1:1], 1, length(YEARS)
+        proportions[:, 1:1], 1, length(years)
     )
 
     # Growth-only proportional-scaling invariance.
@@ -259,7 +258,7 @@ end
 println("\nNATIONAL PROJECTIONS")
 
 display(filter(
-    r -> r.year in REPORT_YEARS,
+    r -> r.year in report_years,
     national,
 ))
 
@@ -267,7 +266,7 @@ println("\nINCIDENCE COMPARISONS")
 
 display(select(
     filter(
-        r -> r.year in REPORT_YEARS &&
+        r -> r.year in report_years &&
             r.variable == :incidence,
         comparison,
     ),
@@ -283,8 +282,6 @@ display(select(
 # ============================================================
 # Visualisation
 # ============================================================
-
-using CairoMakie
 
 fig_demography = plot_projections(
     national;
@@ -324,12 +321,14 @@ display(fig_effects)
 # Save figures
 # ============================================================
 
-OUTPUT_DIR = joinpath(
-    ROOT, "results", "projections", "deterministic"
-)
+OUTPUT_DIR = isnothing(output_dir) ? normpath(joinpath(@__DIR__, "..", "..",
+    "results", "projections", "deterministic")) : output_dir
 
 mkpath(OUTPUT_DIR)
 
 save(joinpath(OUTPUT_DIR, "demography.png"), fig_demography)
 save(joinpath(OUTPUT_DIR, "tb_burden.png"), fig_burden)
 save(joinpath(OUTPUT_DIR, "demographic_effects.png"), fig_effects)
+return (results=results, national=national, comparison=comparison,
+    output_dir=OUTPUT_DIR)
+end

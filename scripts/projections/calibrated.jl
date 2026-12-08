@@ -12,19 +12,20 @@ using CSV, DataFrames, Random, Statistics
 using CairoMakie
 using Distributions: median
 using SciMLBase: successful_retcode
+include(joinpath(@__DIR__, "projection_figures.jl"))
 
-let
+function run_calibrated_projections(; ndraws=parse(Int, get(ENV, "TB_PROJ_NDRAWS", "0")),
+        seed=parse(Int, get(ENV, "TB_PROJ_SEED", "20261125")),
+        output_dir=nothing, fit=:map, posterior_file=nothing)
     TB = TBKiribatiJulia
     root = normpath(joinpath(@__DIR__, "..", ".."))
-    outdir = joinpath(root, "results", "projections", "calibrated")
+    outdir = isnothing(output_dir) ? joinpath(root, "results", "projections", "calibrated") : output_dir
     mkpath(outdir)
 
     start_year, end_year = 2025, 2050
     years = collect(start_year:end_year)
-    ndraws = parse(Int, get(ENV, "TB_PROJ_NDRAWS", "0"))
-    seed = parse(Int, get(ENV, "TB_PROJ_SEED", "20261125"))
     ndraws >= 0 || error("TB_PROJ_NDRAWS must be nonnegative")
-    include(joinpath(@__DIR__, "..", "common", "kiribati_calibration.jl"))
+    fit in (:map, :mle) || throw(ArgumentError("fit must be :map or :mle"))
     calibration = kiribati_calibration_configuration()
     setup = calibration.setup
     model = calibration.model
@@ -36,9 +37,9 @@ let
 
     # Validate the exact committed fit artifact consumed below. This checks
     # its fixed values and stored likelihood components under the shared setup.
-    map_dir = joinpath(root, "results", "DoddExtended", "six_parameter_map")
-    map_draw = load_kiribati_calibration_parameters(calibration, map_dir)
-    println("Validated MAP parameters and likelihood components from $map_dir")
+    fit_dir = joinpath(root, "results", "DoddExtended", "six_parameter_$(fit)")
+    map_draw = load_kiribati_calibration_parameters(calibration, fit_dir; method=fit)
+    println("Validated $(uppercase(String(fit))) parameters and likelihood components from $fit_dir")
 
     # Historical trajectory ends at 2025 AFTER the 2024->2025
     # demographic reconciliation; its final state is 2025+.
@@ -46,7 +47,7 @@ let
         model, setup.demography;
         start_year=1970, end_year=start_year, solver=TB.Tsit5())
 
-    draws = [
+    draws = NamedTuple[
         (
         id=0,
         chain=0,
@@ -58,10 +59,10 @@ let
     )
     ]
     if ndraws > 0
-        input_file = joinpath(root, "results", "DoddExtended",
-            "six_parameter_turing", "posterior_draws.csv")
+        input_file = isnothing(posterior_file) ? joinpath(root, "results", "DoddExtended",
+            "six_parameter_turing", "posterior_draws.csv") : posterior_file
         isfile(input_file) || error("Missing MCMC draws: $input_file")
-        posterior = CSV.read(input_file, DataFrame)
+        posterior = validate_kiribati_mcmc_provenance(calibration, input_file)
         all(k -> k in propertynames(posterior), (:chain, free...)) ||
             error("MCMC file lacks required parameter/chain columns")
         rng = MersenneTwister(seed)
@@ -154,8 +155,12 @@ let
             push!(effect_tables, effects)
             push!(cumulative_tables, cumulative)
             push!(cumulative_effect_tables, cumulative_effects)
+            draw_parameters = merge(
+                NamedTuple{free}(Tuple(getproperty(theta, name) for name in free)),
+                (treatment_cfr=theta.treatment_cfr,),
+            )
             push!(metadata, merge((parameter_draw=d.id, chain=d.chain,
-                iteration=d.iteration), d.theta))
+                iteration=d.iteration), draw_parameters))
 
             # For EACH draw, aggregate the existing single-year outputs into
             # eight prespecified age bands; never reinitialise the epidemic.
@@ -320,10 +325,11 @@ let
                 [:difference]))
     end
     # Plot from saved CSVs so figures can also be regenerated independently.
-    include(joinpath(@__DIR__, "projection_figures.jl"))
     plot_calibrated_projection_figures(outdir; use_posterior=(ndraws > 0))
     println("\nSaved calibrated projections to: ", outdir)
     println("Posterior samples: ", ndraws,
         " requested; ", length(metadata)-1, " successful")
     println("Demographic uncertainties are not yet included.")
+    return (national=full_national, effects=full_effects,
+        cumulative=full_cumulative, output_dir=outdir)
 end

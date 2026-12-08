@@ -18,8 +18,10 @@ let
         "posterior_epidemiology"
     )
 
-    figure_dir = joinpath(output_dir, "figures")
+    figure_dir = get(ENV, "TB_FIGURE_DIR", joinpath(output_dir, "figures"))
     mkpath(figure_dir)
+    predictive_output_dir = get(ENV, "TB_PREDICTIVE_OUTPUT_DIR", output_dir)
+    mkpath(predictive_output_dir)
 
     rng = MersenneTwister(20261126)
 
@@ -133,12 +135,12 @@ let
     )
 
     CSV.write(
-        joinpath(output_dir, "predictive_notifications.csv"),
+        joinpath(predictive_output_dir, "predictive_notifications.csv"),
         annual_pred,
     )
 
     CSV.write(
-        joinpath(output_dir, "predictive_notifications_age.csv"),
+        joinpath(predictive_output_dir, "predictive_notifications_age.csv"),
         age_pred,
     )
 
@@ -312,7 +314,7 @@ let
     conditional_pred = reduce(vcat, conditional_tables)
 
     CSV.write(
-        joinpath(output_dir, "predictive_conditional.csv"),
+        joinpath(predictive_output_dir, "predictive_conditional.csv"),
         conditional_pred,
     )
 
