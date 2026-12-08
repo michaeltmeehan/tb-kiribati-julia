@@ -132,15 +132,17 @@ counts after this phase are:
 | Area | Phase 4 | Phase 5 |
 | --- | ---: | ---: |
 | `src/` Julia files / lines | 20 / 8,968 | 20 / 8,977 |
-| `scripts/` Julia files / lines | 67 / 16,304 | 66 / 13,480 |
-| `test/` Julia files / lines | 20 / 4,021 | 20 / 3,193 |
+| `scripts/` Julia files / lines | 67 / 16,304 | 66 / 15,980 |
+| `test/` Julia files / lines | 20 / 4,021 | 20 / 4,032 |
 
-Line counts use the same recursive Julia-file counting method for both
-phases. The three retired calibration scripts (846 lines) are replaced by one
-unified script (about 430 lines), and consumer scripts are shorter through
-shared setup. Test lines decrease due to the registered counts/different
-physical totals in the current checkout; no regression reference was edited.
-Counts are an inventory aid, not a target.
+Line counts use recursive Julia-file counting, summing each file separately.
+The three retired calibration scripts (846 lines) were replaced by one
+unified script (about 430 lines), and consumer scripts shortened through
+shared setup. The initial Phase 5 report mistakenly listed 13,480 script
+lines and 3,193 test lines due to aggregating PowerShell's streamed
+`Measure-Object -Line` output. Correct totals are 15,980 and 4,032. The latter
+reflects eleven added test assertions; no test coverage was removed in Phase
+5. Counts are an inventory aid, not a target.
 
 ## Remaining work and risks
 
