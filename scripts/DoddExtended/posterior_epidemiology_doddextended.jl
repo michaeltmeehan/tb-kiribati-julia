@@ -15,11 +15,12 @@
 
 using TBKiribatiJulia
 using CSV, DataFrames, Random, Statistics
-using Distributions: Normal, truncated, median
 
 let
     TB = TBKiribatiJulia
-    free = (:beta, :Lambda0, :nu, :omega, :detection_logitK, :r_SP)
+    include(joinpath(@__DIR__, "..", "common", "kiribati_calibration.jl"))
+    calibration = kiribati_calibration_configuration()
+    free = calibration.free
     ndraws = parse(Int, get(ENV, "TB_POST_NDRAWS", "500"))
     seed = parse(Int, get(ENV, "TB_POST_SEED", "20261125"))
     report_start = parse(Int, get(ENV, "TB_POST_YEAR_START", "2000"))
@@ -65,57 +66,12 @@ let
 
     # Identical epidemiological model, surveillance setup, fixed parameters,
     # observation model and solver as the validated six-parameter MAP/MLE.
-    include(joinpath(@__DIR__, "..", "common", "kiribati_setup.jl"))
-    setup = setup_kiribati_data(
-        start_year=1970, end_year=2026, output_years=2013:2024)
-    pres = setup.presentation
-    model = TB.DoddExtendedTBModel(
-        setup.contact, pres.presentation; reinfection=true)
-
-    national = filter(r -> 1980 <= r.year <= 2025,
-        setup.surveillance.national_notifications)
-    notifications = TB.combine_notification_observations(
-        setup.age_observations, national;
-        n_age_groups=length(setup.age_labels),
-        start_year=1970, end_year=2026)
-    recurrence = TB.RecurrentTBObservation(
-        filter(r -> 1996 <= r.year <= 2024,
-            setup.surveillance.recurrent_notifications), national)
-    site = TB.SiteTBObservation(
-        filter(r -> 1970 <= r.year < 2026,
-            setup.surveillance.site_notifications))
-    treatment_deaths = TB.TreatmentDeathObservation(
-        filter(r -> 2012 <= r.year <= 2023,
-            setup.surveillance.treatment_outcomes))
-
-    obs_model = TB.AnnualRandomEffectNB2Observation(
-        truncated(Normal(0.0, 0.3), 0.0, Inf),
-        truncated(Normal(0.0, 0.3), 0.0, Inf);
-        quadrature_order=40)
-    problem = TB.CalibrationProblem(
-        model, setup.demography, notifications;
-        start_year=1970, end_year=2026,
-        age_breaks=setup.age_breaks,
-        observation_model=obs_model,
-        recurrence=recurrence, site=site,
-        treatment_deaths=treatment_deaths,
-        solver=TB.Tsit5())
-
+    setup = calibration.setup
+    model = calibration.model
+    problem = calibration.problem
+    defaults = calibration.defaults
     cfr_posterior = TB.treatment_cfr_posterior(
-        problem.treatment_deaths,
-        problem.prior.treatment_cfr,
-    )
-
-    defaults = merge(
-        map(median, problem.prior),
-        TB.extended_fixed_parameters(),
-        (
-            detection_trend=0.0,
-            sigma_obs=0.30,
-            tau_year=0.18,
-            treatment_cfr=median(cfr_posterior),
-        ),
-    )
+        problem.treatment_deaths, problem.prior.treatment_cfr)
 
     println("Fixed treatment CFR: ", defaults.treatment_cfr)
 
@@ -125,19 +81,9 @@ let
         atol=1e-7,
     )
 
-    # Validate reproduction of the calibrated reference before processing draws.
-    map_fit = merge(defaults, (
-        beta=10.985230913865225,
-        Lambda0=0.006339206566999288,
-        nu=0.015186477942370179,
-        omega=0.0018303349840744073,
-        detection_logitK=-0.002478460182136632,
-        r_SP=3.488980445181244,
-    ))
-    reference_ll = TB.calibration_loglikelihood(problem, map_fit)
-    println("Reference MAP likelihood: $reference_ll")
-    isapprox(reference_ll, -864.5012438813937; atol=0.1) ||
-        error("The calibration setup no longer reproduces the reference MAP likelihood")
+    map_dir = joinpath(root, "results", "DoddExtended", "six_parameter_map")
+    map_fit = load_kiribati_calibration_parameters(calibration, map_dir)
+    println("Validated fitted MAP artifact and likelihood components: $map_dir")
 
     prediction_vars = (
         :population, :incidence, :notifications, :mortality,

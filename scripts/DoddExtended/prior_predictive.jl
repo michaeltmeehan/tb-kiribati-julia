@@ -8,7 +8,7 @@
 
 using TBKiribatiJulia
 using CSV, DataFrames, Random, Statistics
-using Distributions: Normal, NegativeBinomial, median, truncated
+using Distributions: NegativeBinomial
 using SciMLBase: successful_retcode
 
 let
@@ -21,39 +21,13 @@ let
         "DoddExtended", "prior_predictive"))
     mkpath(output_dir)
 
-    include(joinpath(@__DIR__, "..", "common", "kiribati_setup.jl"))
-    setup = setup_kiribati_data(start_year=1970, end_year=2026,
-        output_years=2013:2024)
-    presentation = setup.presentation
-    model = TB.DoddExtendedTBModel(
-        setup.contact, presentation.presentation; reinfection=true)
-
-    national = filter(r -> 1980 <= r.year <= 2025,
-        setup.surveillance.national_notifications)
-    observations = TB.combine_notification_observations(
-        setup.age_observations, national;
-        n_age_groups=length(setup.age_labels),
-        start_year=1970, end_year=2026)
-    observation_model = TB.AnnualRandomEffectNB2Observation(
-        truncated(Normal(0.0, 0.3), 0.0, Inf),
-        truncated(Normal(0.0, 0.3), 0.0, Inf);
-        quadrature_order=30)
-    problem = TB.CalibrationProblem(
-        model, setup.demography, observations;
-        start_year=1970, end_year=2026,
-        age_breaks=setup.age_breaks,
-        observation_model=observation_model,
-        solver=TB.Tsit5())
-
-    # The intended calibration parameter set. No detection trend is sampled.
-    free_names = (:beta, :Lambda0, :nu, :omega,
-        :detection_logitK, :r_SP)
-    missing = filter(k -> !haskey(problem.prior, k), free_names)
-    isempty(missing) || error("Missing priors for $(missing). Check parameters.jl")
-
-    fixed = merge(map(median, problem.prior),
-        TB.extended_fixed_parameters(),
-        (detection_trend=0.0, sigma_obs=0.30, tau_year=0.18))
+    include(joinpath(@__DIR__, "..", "common", "kiribati_calibration.jl"))
+    calibration = kiribati_calibration_configuration()
+    setup = calibration.setup
+    model = calibration.model
+    problem = calibration.problem
+    free_names = calibration.free
+    fixed = calibration.defaults
     println("\nDoddExtended conditional prior predictive: $N draws; seed=$seed")
     println("Free: ", join(string.(free_names), ", "))
     println("Fixed: other natural-history medians, trend=0, sigma=0.30, tau=0.18")

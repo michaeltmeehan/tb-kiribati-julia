@@ -17,8 +17,8 @@ include(joinpath(
     @test independent isa NB2Observation
     @test annual isa AnnualRandomEffectNB2Observation
 
-    @test length(annual.nodes) == 30
-    @test length(annual.weights) == 30
+    @test length(annual.nodes) == 40
+    @test length(annual.weights) == 40
 
     @test keys(observation_priors(independent)) ==
         (:sigma_obs,)

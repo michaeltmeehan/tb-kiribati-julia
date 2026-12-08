@@ -6,7 +6,7 @@
 
 using TBKiribatiJulia
 using CSV, DataFrames, Random
-using Distributions: Normal, median, truncated
+using Distributions: median
 using Optim
 
 let
@@ -17,53 +17,16 @@ let
         "DoddExtended", "map_stability"))
     mkpath(result_dir)
 
-    include(joinpath(@__DIR__, "..", "common", "kiribati_setup.jl"))
-    setup = setup_kiribati_data(
-        start_year=1970, end_year=2026, output_years=2013:2024)
-    presentation = setup.presentation
-    model = TB.DoddExtendedTBModel(
-        setup.contact, presentation.presentation; reinfection=true)
-
-    national = filter(r -> 1980 <= r.year <= 2025,
-        setup.surveillance.national_notifications)
-    notifications = TB.combine_notification_observations(
-        setup.age_observations, national;
-        n_age_groups=length(setup.age_labels),
-        start_year=1970, end_year=2026)
-    recurrence = TB.RecurrentTBObservation(
-        filter(r -> 1996 <= r.year <= 2024,
-            setup.surveillance.recurrent_notifications), national)
-    site = TB.SiteTBObservation(
-        filter(r -> 1970 <= r.year < 2026,
-            setup.surveillance.site_notifications))
-    treatment_deaths = TB.TreatmentDeathObservation(
-        filter(r -> 2012 <= r.year <= 2023,
-            setup.surveillance.treatment_outcomes))
-
-    obs_model = TB.AnnualRandomEffectNB2Observation(
-        truncated(Normal(0.0, 0.3), 0.0, Inf),
-        truncated(Normal(0.0, 0.3), 0.0, Inf);
-        quadrature_order=40)
-    problem = TB.CalibrationProblem(
-        model, setup.demography, notifications;
-        start_year=1970, end_year=2026,
-        age_breaks=setup.age_breaks,
-        observation_model=obs_model,
-        recurrence=recurrence, site=site,
-        treatment_deaths=treatment_deaths,
-        solver=TB.Tsit5())
-
-    free_names = (:beta, :Lambda0, :nu, :omega,
-        :detection_logitK, :r_SP)
-    @assert all(k -> haskey(problem.prior, k), free_names)
-
-    defaults = merge(map(median, problem.prior),
-        TB.extended_fixed_parameters(),
-        (detection_trend=0.0,
-            sigma_obs=0.30, tau_year=0.18))
-    fixed_names = Tuple(k for k in keys(problem.prior) if !(k in free_names))
-    fixed = NamedTuple{fixed_names}(
-        Tuple(getproperty(defaults, k) for k in fixed_names))
+    include(joinpath(@__DIR__, "..", "common", "kiribati_calibration.jl"))
+    prior_median_cfr = median(TB.doddextended_priors().treatment_cfr)
+    calibration = kiribati_calibration_configuration(
+        treatment_cfr=prior_median_cfr)
+    setup = calibration.setup
+    model = calibration.model
+    problem = calibration.problem
+    free_names = calibration.free
+    defaults = calibration.defaults
+    fixed = calibration.fixed
 
     reference = (
         beta=10.985230913865225,

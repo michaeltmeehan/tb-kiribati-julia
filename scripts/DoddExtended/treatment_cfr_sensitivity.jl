@@ -1,13 +1,18 @@
 using TBKiribatiJulia
 using CSV, DataFrames, Random
-using Distributions: Beta, Normal, median, quantile, truncated
+using Distributions: Beta, median, quantile
 import Distributions
 using Optim
 
 let
     TB = TBKiribatiJulia
 
-    start_year, end_year = 1970, 2026
+    include(joinpath(@__DIR__, "..", "common", "kiribati_calibration.jl"))
+    calibration = kiribati_calibration_configuration()
+    problem = calibration.problem
+    free = calibration.free
+    start_year = calibration.settings.start_year
+    end_year = calibration.settings.end_year
 
     root = normpath(joinpath(@__DIR__, "..", ".."))
 
@@ -22,104 +27,15 @@ let
     # 1. Reproduce existing calibration configuration
     # --------------------------------------------------
 
-    include(joinpath(
-        @__DIR__, "..", "common", "kiribati_setup.jl"
-    ))
-
-    setup = setup_kiribati_data(
-        start_year=start_year,
-        end_year=end_year,
-        output_years=2013:2024,
-    )
-
-    pres = setup.presentation
-
-    model = TB.DoddExtendedTBModel(
-        setup.contact,
-        pres.presentation;
-        reinfection=true,
-    )
-
-    national = filter(
-        r -> 1980 <= r.year <= 2025,
-        setup.surveillance.national_notifications,
-    )
-
-    notifications = TB.combine_notification_observations(
-        setup.age_observations, national;
-        n_age_groups=length(setup.age_labels),
-        start_year,
-        end_year,
-    )
-
-    recurrence = TB.RecurrentTBObservation(
-        filter(
-            r -> 1996 <= r.year <= 2024,
-            setup.surveillance.recurrent_notifications,
-        ),
-        national,
-    )
-
-    site = TB.SiteTBObservation(
-        filter(
-            r -> start_year <= r.year < end_year,
-            setup.surveillance.site_notifications,
-        ),
-    )
-
-    deaths = TB.TreatmentDeathObservation(
-        filter(
-            r -> 2012 <= r.year <= 2023,
-            setup.surveillance.treatment_outcomes,
-        ),
-    )
-
-    obs_model = TB.AnnualRandomEffectNB2Observation(
-        truncated(Normal(0.0, 0.3), 0.0, Inf),
-        truncated(Normal(0.0, 0.3), 0.0, Inf);
-        quadrature_order=40,
-    )
-
-    problem = TB.CalibrationProblem(
-        model, setup.demography, notifications;
-        start_year,
-        end_year,
-        age_breaks=setup.age_breaks,
-        observation_model=obs_model,
-        recurrence,
-        site,
-        treatment_deaths=deaths,
-        solver=TB.Tsit5(),
-    )
-
-    free = (
-        :beta,
-        :Lambda0,
-        :nu,
-        :omega,
-        :detection_logitK,
-        :r_SP,
-    )
+    deaths = problem.treatment_deaths
 
     # --------------------------------------------------
     # 2. Load existing MAP estimates
     # --------------------------------------------------
 
-    baseline_file = joinpath(
-        root, "results", "DoddExtended",
-        "six_parameter_map", "parameters.csv",
-    )
-
-    baseline = CSV.read(baseline_file, DataFrame)
-
-    theta_A = NamedTuple(
-        Symbol(r.parameter) => Float64(r.fitted)
-        for r in eachrow(baseline)
-    )
-
-    @assert all(
-        k -> haskey(theta_A, k),
-        keys(problem.prior),
+    theta_A = load_kiribati_calibration_parameters(
+        calibration,
+        joinpath(root, "results", "DoddExtended", "six_parameter_map"),
     )
 
     q_old = theta_A.treatment_cfr
@@ -176,25 +92,9 @@ let
         out = isnothing(output) ?
               TB.predict(problem, theta) : output
 
-        ll_N = TB.notification_loglikelihood(
-            problem.observation_model,
-            problem.observations,
-            out,
-            problem.age_breaks,
-            theta,
-        )
-
-        ll_R = TB.recurrence_loglikelihood(
-            problem.recurrence, out,
-        )
-
-        ll_P = TB.site_loglikelihood(
-            problem.site, out,
-        )
-
-        ll_D = TB.treatment_death_loglikelihood(
-            problem.treatment_deaths, theta,
-        )
+        ll = TB.calibration_likelihood_components(problem, theta; output=out)
+        ll_N, ll_R = ll.notifications, ll.recurrence
+        ll_P, ll_D = ll.site, ll.treatment_deaths
 
         ll_epi = ll_N + ll_R + ll_P
 

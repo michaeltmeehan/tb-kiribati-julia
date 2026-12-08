@@ -10,7 +10,7 @@
 using TBKiribatiJulia
 using CSV, DataFrames, Random, Statistics
 using CairoMakie
-using Distributions: Normal, truncated, median
+using Distributions: median
 using SciMLBase: successful_retcode
 
 let
@@ -24,97 +24,21 @@ let
     ndraws = parse(Int, get(ENV, "TB_PROJ_NDRAWS", "0"))
     seed = parse(Int, get(ENV, "TB_PROJ_SEED", "20261125"))
     ndraws >= 0 || error("TB_PROJ_NDRAWS must be nonnegative")
-    free = (:beta, :Lambda0, :nu, :omega, :detection_logitK, :r_SP)
-
-    # Reproduce the calibrated model and historical demographic inputs.
-    include(joinpath(@__DIR__, "..", "common", "kiribati_setup.jl"))
-    setup = setup_kiribati_data(
-        start_year=1970, end_year=2026, output_years=2013:2024)
-    presentation = setup.presentation
-    model = TB.DoddExtendedTBModel(
-        setup.contact, presentation.presentation; reinfection=true)
-
-    national_obs = filter(r -> 1980 <= r.year <= 2025,
-        setup.surveillance.national_notifications)
-    notification_obs = TB.combine_notification_observations(
-        setup.age_observations, national_obs;
-        n_age_groups=length(setup.age_labels),
-        start_year=1970, end_year=2026)
-    recurrence = TB.RecurrentTBObservation(
-        filter(r -> 1996 <= r.year <= 2024,
-            setup.surveillance.recurrent_notifications), national_obs)
-    site = TB.SiteTBObservation(filter(r -> 1970 <= r.year < 2026,
-        setup.surveillance.site_notifications))
-    treatment_deaths = TB.TreatmentDeathObservation(filter(r ->
-        2012 <= r.year <= 2023, setup.surveillance.treatment_outcomes))
-    obs_model = TB.AnnualRandomEffectNB2Observation(
-        truncated(Normal(0.0, 0.3), 0.0, Inf),
-        truncated(Normal(0.0, 0.3), 0.0, Inf);
-        quadrature_order=40)
-    problem = TB.CalibrationProblem(
-        model, setup.demography, notification_obs;
-        start_year=1970, end_year=2026,
-        age_breaks=setup.age_breaks,
-        observation_model=obs_model,
-        recurrence=recurrence, site=site,
-        treatment_deaths=treatment_deaths, solver=TB.Tsit5())
-
+    include(joinpath(@__DIR__, "..", "common", "kiribati_calibration.jl"))
+    calibration = kiribati_calibration_configuration()
+    setup = calibration.setup
+    model = calibration.model
+    problem = calibration.problem
+    defaults = calibration.defaults
+    free = calibration.free
     cfr_posterior = TB.treatment_cfr_posterior(
-        problem.treatment_deaths,
-        problem.prior.treatment_cfr,
-    )
+        problem.treatment_deaths, problem.prior.treatment_cfr)
 
-    defaults = merge(
-        map(median, problem.prior),
-        TB.extended_fixed_parameters(),
-        (
-            detection_trend=0.0,
-            sigma_obs=0.30,
-            tau_year=0.18,
-            treatment_cfr=median(cfr_posterior),
-        ),
-    )
-
-    map_draw = (
-        beta=10.985230913865225,
-        Lambda0=0.006339206566999288,
-        nu=0.015186477942370179,
-        omega=0.0018303349840744073,
-        detection_logitK=-0.002478460182136632,
-        r_SP=3.488980445181244,
-    )
-    reference_ll = TB.calibration_loglikelihood(
-        problem,
-        merge(defaults, map_draw),
-    )
-
-    println("Reference MAP log likelihood: ", reference_ll)
-
-    isapprox(reference_ll, -864.5012438813937; atol=0.1) ||
-        error("Calibration/model inputs differ from reference MAP")
-
-    map_file = joinpath(
-        root,
-        "results",
-        "DoddExtended",
-        "six_parameter_map",
-        "parameters.csv",
-    )
-
-    map_table = CSV.read(map_file, DataFrame)
-
-    map_draw = NamedTuple{free}(
-        Tuple(
-            Float64(
-                only(
-                    map_table.fitted[
-                        map_table.parameter .== String(k)
-                    ]
-                )
-            )
-            for k in free
-        )
-    )
+    # Validate the exact committed fit artifact consumed below. This checks
+    # its fixed values and stored likelihood components under the shared setup.
+    map_dir = joinpath(root, "results", "DoddExtended", "six_parameter_map")
+    map_draw = load_kiribati_calibration_parameters(calibration, map_dir)
+    println("Validated MAP parameters and likelihood components from $map_dir")
 
     # Historical trajectory ends at 2025 AFTER the 2024->2025
     # demographic reconciliation; its final state is 2025+.

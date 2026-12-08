@@ -5,8 +5,8 @@ using Distributions: Normal, truncated
     kiribati_observation_model(;
         annual_effects=true,
         sigma_sd=0.3,
-        tau_sd=0.2,
-        quadrature_order=30,
+        tau_sd=0.3,
+        quadrature_order=40,
     )
 
 Construct the standard Kiribati notification
@@ -17,8 +17,8 @@ These are analysis defaults, not model-wide priors.
 function kiribati_observation_model(;
     annual_effects::Bool=true,
     sigma_sd::Real=0.3,
-    tau_sd::Real=0.2,
-    quadrature_order::Int=30,
+    tau_sd::Real=0.3,
+    quadrature_order::Int=40,
 )
     sigma_sd > 0 && isfinite(sigma_sd) ||
         throw(ArgumentError("Invalid sigma_sd"))
