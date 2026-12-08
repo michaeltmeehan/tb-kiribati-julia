@@ -174,9 +174,9 @@ phases. Git history remains unchanged.
 
 ## Commits and merge readiness
 
-The Phase 8 source and documentation are recorded in commit `TO_BE_FILLED`.
+The Phase 8 source and documentation are recorded in commit `9104525`.
 The Phase 8 projection regression and committed manifest are recorded in
-commit `TO_BE_FILLED`.
+commit `9104525`.
 
 **Merge readiness:** the code, pinned environment, regression coverage, data
 validation and maintained execution smokes are verified on
