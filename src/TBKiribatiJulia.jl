@@ -88,6 +88,7 @@ export CalibrationProblem, model_draw, predict,
 export calibration_loglikelihood,
     calibration_logprior,
     calibration_logposterior
+export calibration_likelihood_components
 
 export MAPFit, fit_map, calibration_diagnostics
 

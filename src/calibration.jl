@@ -327,7 +327,7 @@ Evaluate the combined observation likelihood.
 Supply previously computed model outputs to avoid
 repeating the ODE simulation.
 """
-function calibration_loglikelihood(
+function calibration_likelihood_components(
     problem::CalibrationProblem,
     theta::NamedTuple;
     output=nothing,
@@ -344,27 +344,35 @@ function calibration_loglikelihood(
         theta,
     )
 
-    isfinite(ll_notifications) || return -Inf
-
     ll_deaths = treatment_death_loglikelihood(
         problem.treatment_deaths,
         theta,
     )
-
-    isfinite(ll_deaths) || return -Inf
-
     ll_recurrence = recurrence_loglikelihood(
         problem.recurrence,
         out,
     )
-
-    isfinite(ll_recurrence) || return -Inf
-
     ll_site = site_loglikelihood(problem.site, out)
 
-    isfinite(ll_site) || return -Inf
+    return (
+        notifications=ll_notifications,
+        recurrence=ll_recurrence,
+        site=ll_site,
+        treatment_deaths=ll_deaths,
+    )
+end
 
-    return ll_notifications + ll_deaths + ll_recurrence + ll_site
+function calibration_loglikelihood(
+    problem::CalibrationProblem,
+    theta::NamedTuple;
+    output=nothing,
+)
+    components = calibration_likelihood_components(
+        problem, theta; output)
+
+    all(isfinite, values(components)) || return -Inf
+
+    return sum(values(components))
 end
 
 

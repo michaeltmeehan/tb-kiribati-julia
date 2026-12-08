@@ -153,6 +153,17 @@ end # module
             problem, theta; output=out
         ) ≈ expected_ll
 
+        components = TB.calibration_likelihood_components(
+            problem, theta; output=out)
+        @test components.notifications ≈ expected_ll
+        @test components.recurrence == 0.0
+        @test components.site == 0.0
+        @test components.treatment_deaths == 0.0
+        @test sum(values(components)) ≈ expected_ll
+        @test TB.calibration_loglikelihood(
+            problem, theta; output=out
+        ) ≈ sum(values(components))
+
         @test TB.calibration_loglikelihood(
             problem, theta
         ) ≈ expected_ll
