@@ -39,6 +39,11 @@ function run_calibrated_projections(; ndraws=parse(Int, get(ENV, "TB_PROJ_NDRAWS
     # its fixed values and stored likelihood components under the shared setup.
     fit_dir = joinpath(root, "results", "DoddExtended", "six_parameter_$(fit)")
     map_draw = load_kiribati_calibration_parameters(calibration, fit_dir; method=fit)
+    fit_metadata = CSV.read(joinpath(fit_dir, "run_metadata.csv"), DataFrame)
+    fit_status = Dict(String(r.key) =>
+        (ismissing(r.value) ? "" : string(r.value)) for r in eachrow(fit_metadata))
+    haskey(fit_status, "converged") ||
+        error("Calibration run metadata lacks convergence status")
     println("Validated $(uppercase(String(fit))) parameters and likelihood components from $fit_dir")
 
     # Historical trajectory ends at 2025 AFTER the 2024->2025
@@ -160,7 +165,8 @@ function run_calibrated_projections(; ndraws=parse(Int, get(ENV, "TB_PROJ_NDRAWS
                 (treatment_cfr=theta.treatment_cfr,),
             )
             push!(metadata, merge((parameter_draw=d.id, chain=d.chain,
-                iteration=d.iteration), draw_parameters))
+                iteration=d.iteration, fit_method=String(fit),
+                fit_converged=fit_status["converged"]), draw_parameters))
 
             # For EACH draw, aggregate the existing single-year outputs into
             # eight prespecified age bands; never reinitialise the epidemic.

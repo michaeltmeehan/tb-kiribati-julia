@@ -27,6 +27,12 @@ function run_posterior_predictive(; draws=500, seed=20261125,
     mkpath(outdir)
 
     draws = validate_kiribati_mcmc_provenance(calibration, input_file)
+    source_metadata = CSV.read(joinpath(dirname(input_file), "run_metadata.csv"), DataFrame)
+    source_status = Dict(String(r.key) =>
+        (ismissing(r.value) ? "" : string(r.value)) for r in eachrow(source_metadata))
+    source_convergence = get(source_status, "converged", "not_assessed")
+    source_samples = get(source_status, "samples", "unknown")
+    source_warmup = get(source_status, "warmup", "unknown")
     required_cols = (:chain, free...)
     missing_cols = filter(k -> !(k in propertynames(draws)), required_cols)
     isempty(missing_cols) || error("Missing posterior columns: $missing_cols")
@@ -162,6 +168,9 @@ function run_posterior_predictive(; draws=500, seed=20261125,
                         source_row=row_id,
                         chain=chain_id,
                         iteration=iteration_id,
+                        source_mcmc_convergence=source_convergence,
+                        source_mcmc_samples_per_chain=source_samples,
+                        source_mcmc_warmup=source_warmup,
                     ),
                     pars,
                     (treatment_cfr=theta.treatment_cfr,),

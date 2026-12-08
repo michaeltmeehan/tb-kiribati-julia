@@ -268,35 +268,39 @@ end
 
 function load_kiribati_calibration_parameters(config, directory; method=:map)
     metadata_path = joinpath(directory, "run_metadata.csv")
-    if isfile(metadata_path)
-        rows = CSV.read(metadata_path, DataFrame)
-        metadata = Dict(String(r.key) => String(r.value) for r in eachrow(rows))
-        data_revision, data_dirty = kiribati_data_revision(config)
-        expected = (
-            method=String(method),
-            free_parameters=join(string.(config.free), ","),
-            start_year=string(config.settings.start_year),
-            end_year=string(config.settings.end_year),
-            quadrature_order=string(config.settings.quadrature_order),
-            treatment_cfr=string(config.settings.treatment_cfr),
-            sigma_sd=string(config.settings.sigma_sd),
-            tau_sd=string(config.settings.tau_sd),
-            sigma_obs=string(config.settings.sigma_obs),
-            tau_year=string(config.settings.tau_year),
-            data_identifier="data/processed @ $data_revision",
-            data_dirty=string(data_dirty),
-            solver=config.settings.solver,
-            abstol=string(config.settings.abstol),
-            reltol=string(config.settings.reltol),
-        )
-        for (key, value) in pairs(expected)
-            get(metadata, String(key), "") == value ||
-                error("Calibration result metadata disagrees on $key")
-        end
+    isfile(metadata_path) || error(
+        "Calibration results in $directory have no run_metadata.csv. " *
+        "Rerun calibrate(:$(method)) with this checkout to create compatible results.")
+    rows = CSV.read(metadata_path, DataFrame)
+    metadata = Dict(String(r.key) =>
+        (ismissing(r.value) ? "" : string(r.value)) for r in eachrow(rows))
+    data_revision, data_dirty = kiribati_data_revision(config)
+    expected = (
+        method=String(method),
+        free_parameters=join(string.(config.free), ","),
+        start_year=string(config.settings.start_year),
+        end_year=string(config.settings.end_year),
+        quadrature_order=string(config.settings.quadrature_order),
+        treatment_cfr=string(config.settings.treatment_cfr),
+        sigma_sd=string(config.settings.sigma_sd),
+        tau_sd=string(config.settings.tau_sd),
+        sigma_obs=string(config.settings.sigma_obs),
+        tau_year=string(config.settings.tau_year),
+        data_identifier="data/processed @ $data_revision",
+        data_dirty=string(data_dirty),
+        solver=config.settings.solver,
+        abstol=string(config.settings.abstol),
+        reltol=string(config.settings.reltol),
+    )
+    for (key, value) in pairs(expected)
+        get(metadata, String(key), "") == value ||
+            error("Calibration result metadata disagrees on $key")
     end
 
     parameters_path = joinpath(directory, "parameters.csv")
     components_path = joinpath(directory, "likelihood_components.csv")
+    isfile(parameters_path) || error("Calibration parameters missing: $parameters_path")
+    isfile(components_path) || error("Calibration likelihood components missing: $components_path")
     parameters = CSV.read(parameters_path, DataFrame)
     all(c -> c in propertynames(parameters), (:parameter, :fitted, :free)) ||
         error("Calibration parameter file is missing required columns")
@@ -374,33 +378,34 @@ function validate_kiribati_mcmc_provenance(config, draws_file)
     end
 
     metadata_path = joinpath(directory, "run_metadata.csv")
+    isfile(metadata_path) || error(
+        "MCMC draws in $directory have no run_metadata.csv. " *
+        "Generate a compatible chain with calibrate(:mcmc).")
     if isfile(metadata_path)
         rows = CSV.read(metadata_path, DataFrame)
-        metadata = Dict(String(r.key) => String(r.value) for r in eachrow(rows))
-        get(metadata, "data_identifier", "") ==
-            "data/processed @ $(first(kiribati_data_revision(config)))" ||
-            error("MCMC pilot data identifier does not match")
-        get(metadata, "quadrature_order", "") ==
-            string(config.settings.quadrature_order) ||
-            error("MCMC pilot quadrature order does not match")
-    else
-        # Historical runs used a wide run_configuration.csv. Recover their
-        # processed-data tree from the recorded source commit where possible.
-        configuration_path = joinpath(directory, "run_configuration.csv")
-        if isfile(configuration_path)
-            configuration = CSV.read(configuration_path, DataFrame)
-            if :git_commit in propertynames(configuration)
-                commit = String(only(configuration.git_commit))
-                treeish = string(commit, ":data/processed")
-                recorded_tree = try
-                    readchomp(`git -C $(config.root) rev-parse $treeish`)
-                catch
-                    "unavailable"
-                end
-                current_tree, _ = kiribati_data_revision(config)
-                recorded_tree == current_tree ||
-                    error("Historical MCMC data tree does not match current processed data")
-            end
+        metadata = Dict(String(r.key) =>
+            (ismissing(r.value) ? "" : string(r.value)) for r in eachrow(rows))
+        data_revision, data_dirty = kiribati_data_revision(config)
+        expected = (
+            method="mcmc",
+            free_parameters=join(string.(config.free), ","),
+            start_year=string(config.settings.start_year),
+            end_year=string(config.settings.end_year),
+            quadrature_order=string(config.settings.quadrature_order),
+            treatment_cfr=string(config.settings.treatment_cfr),
+            sigma_sd=string(config.settings.sigma_sd),
+            tau_sd=string(config.settings.tau_sd),
+            sigma_obs=string(config.settings.sigma_obs),
+            tau_year=string(config.settings.tau_year),
+            data_identifier="data/processed @ $data_revision",
+            data_dirty=string(data_dirty),
+            solver=config.settings.solver,
+            abstol=string(config.settings.abstol),
+            reltol=string(config.settings.reltol),
+        )
+        for (key, value) in pairs(expected)
+            get(metadata, String(key), "") == value ||
+                error("MCMC pilot metadata disagrees on $key")
         end
     end
     draws = CSV.read(draws_file, DataFrame)

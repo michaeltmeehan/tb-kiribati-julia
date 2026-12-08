@@ -1,0 +1,12 @@
+method,kind,name,value
+map,parameter,beta,11.083100052186053
+map,parameter,Lambda0,0.006388075016402226
+map,parameter,nu,0.015042640952944072
+map,parameter,omega,0.001931288744499195
+map,parameter,detection_logitK,0.003597719375054389
+map,parameter,r_SP,3.4972488201925516
+map,likelihood,notifications,-596.2191842655458
+map,likelihood,recurrence,-104.73069408655998
+map,likelihood,site,-117.4931237590569
+map,likelihood,treatment_deaths,-46.048861292596726
+map,likelihood,total,-864.4918634037593

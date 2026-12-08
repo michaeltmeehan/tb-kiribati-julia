@@ -9,9 +9,15 @@ function diagnostics(; nsim=3000, seed=2026, output_dir=nothing,
         map_dir=joinpath(@__DIR__, "..", "results", "DoddExtended", "six_parameter_map"))
     config = kiribati_calibration_configuration()
     theta = load_kiribati_calibration_parameters(config, map_dir)
+    metadata = CSV.read(joinpath(map_dir, "run_metadata.csv"), DataFrame)
+    convergence = Dict(String(r.key) =>
+        (ismissing(r.value) ? "" : string(r.value)) for r in eachrow(metadata))
+    haskey(convergence, "converged") ||
+        error("Calibration run metadata lacks convergence status")
     ll = TBKiribatiJulia.calibration_loglikelihood(config.problem, theta)
     lp = TBKiribatiJulia.calibration_logprior(config.problem, theta)
-    fit = (problem=config.problem, parameters=theta, converged=true,
+    fit = (problem=config.problem, parameters=theta,
+        converged=convergence["converged"] == "true",
         log_likelihood=ll, log_posterior=lp + ll)
 
     outdir = isnothing(output_dir) ? joinpath(@__DIR__, "..", "results",

@@ -19,7 +19,16 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.log
-results/DoddExtended/natural_history_priors/draws.csv
 
-# Generated draw files
-results/**/*_draws.csv
+# Generated analysis results; canonical input and test references are retained.
+/results/
+/output/
+/figs/
+
+# LaTeX compilation artefacts; retain technical_appendix.tex source.
+/tex/*.aux
+/tex/*.log
+/tex/*.out
+/tex/*.pdf
+/tex/*.synctex.gz
+/tex/*.toc

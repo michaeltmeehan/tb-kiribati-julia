@@ -316,6 +316,7 @@ function _calibrate_mcmc(
         initial_values=string(config.starts.mcmc_map, " | ", config.starts.mcmc_mle),
         start_scheme="chain 1 historical MAP start; chain 2 historical MLE start; remaining chains perturbed MAP starts",
         parameterization="prior-support link; one-sided log, finite-interval logit, unbounded identity",
+        converged="not_assessed",
         pilot_file=relpath(pilot_file, config.root),
     )
     CSV.write(joinpath(directory, "run_configuration.csv"), DataFrame(
